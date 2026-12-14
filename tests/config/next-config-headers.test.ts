@@ -51,6 +51,14 @@ describe('next.config.ts headers()', () => {
     expect(rule!.source).toContain('search')
   })
 
+  it('excludes proxied /wp-content media from the page TTL', async () => {
+    // The rule is for HTML pages. Uploads proxied from the backend keep the backend's own cache
+    // headers instead of being forced to a year at the edge.
+    const headers = await nextConfig.headers!()
+    const rule = headers.find(h => h.headers.some(h => h.key === 'Surrogate-Control'))
+    expect(rule!.source).toContain('wp-content')
+  })
+
   it('excludes /_next internals from Surrogate-Control', async () => {
     const headers = await nextConfig.headers!()
     const rule = headers.find(h => h.headers.some(h => h.key === 'Surrogate-Control'))

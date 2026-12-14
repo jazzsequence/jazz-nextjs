@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 // Relative path, not the `@/` alias: the alias is not resolved while the config is loaded.
-import { WORDPRESS_ORIGIN as wpOrigin } from "./src/lib/wordpress/config";
+import {
+  WORDPRESS_ORIGIN as wpOrigin,
+  PUBLIC_SITE_HOSTNAME as PUBLIC_SITE_HOST,
+} from "./src/lib/wordpress/config";
 
 // WordPress uploads, as next/image sees them. The backend host comes from WORDPRESS_BASE_URL so
 // moving the backend needs no code change; the public site host stays because existing post
@@ -9,9 +12,14 @@ import { WORDPRESS_ORIGIN as wpOrigin } from "./src/lib/wordpress/config";
 type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
 
 const WP_UPLOADS_PATH = "/wp-content/uploads/**";
-const PUBLIC_SITE_HOST = "jazzsequence.com";
 
 const backendUrl = new URL(wpOrigin);
+
+// Rules that send a request to the backend are skipped when this app is itself answering on the
+// backend host (cutover window, or WORDPRESS_BASE_URL pointing at the frontend): they would loop.
+const notOnBackendHost = [
+  { type: "host" as const, value: backendUrl.hostname.replace(/\./g, "\\.") },
+];
 const wpUploadPatterns: RemotePattern[] = [
   {
     protocol: backendUrl.protocol === "http:" ? "http" : "https",
@@ -51,12 +59,14 @@ const nextConfig: NextConfig = {
   // directly on revalidateTag() / revalidatePath() to clear matching GCDN entries.
   //
   // Excludes: API routes, Next.js internals, the search page (revalidate=0),
-  // and the opengraph-image route (force-dynamic).
+  // the opengraph-image route (force-dynamic), and /wp-content (proxied backend media).
   async headers() {
     return [
       // ── CDN cache TTL ───────────────────────────────────────────────────────
       {
-        source: "/((?!api|_next|search|opengraph-image).*)",
+        // wp-content is excluded: it is proxied backend media (see rewrites()), not an HTML page,
+        // so it keeps the backend's own cache headers instead of a one-year edge TTL.
+        source: "/((?!api|_next|search|opengraph-image|wp-content).*)",
         headers: [
           {
             key: "Surrogate-Control",
@@ -72,6 +82,20 @@ const nextConfig: NextConfig = {
     ];
   },
 
+  // Proxy WordPress media to the backend. Existing post content and stored featured-image URLs
+  // are absolute URLs on the public site host (https://jazzsequence.com/wp-content/uploads/...);
+  // once that host serves this app they would 404, so the app fetches them from the backend and
+  // the URL the browser sees does not change. The destination follows WORDPRESS_BASE_URL.
+  async rewrites() {
+    return [
+      {
+        source: "/wp-content/:path*",
+        destination: `${wpOrigin}/wp-content/:path*`,
+        missing: notOnBackendHost,
+      },
+    ];
+  },
+
   // Send WordPress login/admin paths to the WordPress backend.
   //
   // - /login, /admin and /dashboard are WordPress core's own aliases (wp_redirect_admin_locations)
@@ -79,12 +103,9 @@ const nextConfig: NextConfig = {
   // - 307, not 308: a permanent redirect is cached by browsers indefinitely, and the backend host
   //   is expected to move. 307 also preserves the method, so a stray POST to wp-login.php survives.
   // - Query strings (redirect_to, action, _wpnonce…) are passed through by Next automatically.
-  // - `missing` host: if this app ever answers on the backend host itself (cutover window, or
-  //   WORDPRESS_BASE_URL pointing at the frontend), redirecting to that same host would loop forever.
+  // - `missing` host (notOnBackendHost): if this app ever answers on the backend host itself,
+  //   redirecting to that same host would loop forever.
   async redirects() {
-    const notOnBackendHost = [
-      { type: "host" as const, value: new URL(wpOrigin).hostname.replace(/\./g, "\\.") },
-    ];
     const toBackend = (source: string, path: string) => ({
       source,
       destination: `${wpOrigin}${path}`,
