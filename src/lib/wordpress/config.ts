@@ -45,8 +45,9 @@ function toOrigin(raw: string, source: string): string {
 }
 
 /**
- * Resolve the backend origin: WORDPRESS_BASE_URL, else the origin of the legacy
- * WORDPRESS_API_URL (so an existing deployment keeps working), else the default.
+ * Resolve the backend origin: WORDPRESS_BASE_URL, else the default. The older
+ * WORDPRESS_API_URL is not read: it was never set in a deployment, and honouring a stale copy
+ * in someone's shell or `.env.local` would silently override the configured backend.
  *
  * A malformed value throws. Falling back to the default would send production traffic and
  * redirects to a different backend than the one that was configured, and nobody would notice.
@@ -56,9 +57,6 @@ export function resolveWordPressOrigin(
 ): string {
   const base = env.WORDPRESS_BASE_URL?.trim()
   if (base) return toOrigin(base, 'WORDPRESS_BASE_URL')
-
-  const legacyApi = env.WORDPRESS_API_URL?.trim()
-  if (legacyApi) return toOrigin(legacyApi, 'WORDPRESS_API_URL')
 
   return DEFAULT_ORIGIN
 }

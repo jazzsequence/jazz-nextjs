@@ -76,17 +76,22 @@ describe('WORDPRESS_ORIGIN', () => {
     })
   })
 
-  describe('legacy WORDPRESS_API_URL', () => {
-    it('is still honoured, reduced to its origin', async () => {
+  describe('retired WORDPRESS_API_URL', () => {
+    it('is ignored, so a leftover value cannot redirect the backend', async () => {
       const { WORDPRESS_ORIGIN } = await loadConfig({ api: 'https://old.example.com/wp-json/wp/v2' })
-      expect(WORDPRESS_ORIGIN).toBe('https://old.example.com')
+      expect(WORDPRESS_ORIGIN).toBe('https://app.jazzsequence.com')
     })
 
-    it('loses to WORDPRESS_BASE_URL', async () => {
+    it('is ignored when WORDPRESS_BASE_URL is set too', async () => {
       const { WORDPRESS_ORIGIN } = await loadConfig({
-        base: 'https://app.jazzsequence.com',
+        base: 'https://staging.example.com',
         api: 'https://old.example.com/wp-json/wp/v2',
       })
+      expect(WORDPRESS_ORIGIN).toBe('https://staging.example.com')
+    })
+
+    it('does not validate it, so a malformed leftover cannot fail the build', async () => {
+      const { WORDPRESS_ORIGIN } = await loadConfig({ api: 'ftp://example.com' })
       expect(WORDPRESS_ORIGIN).toBe('https://app.jazzsequence.com')
     })
   })
@@ -98,10 +103,6 @@ describe('WORDPRESS_ORIGIN', () => {
         await expect(loadConfig({ base: bad })).rejects.toThrow(/WORDPRESS_BASE_URL/)
       },
     )
-
-    it('names WORDPRESS_API_URL when the bad value came from the legacy variable', async () => {
-      await expect(loadConfig({ api: 'ftp://example.com' })).rejects.toThrow(/WORDPRESS_API_URL/)
-    })
   })
 })
 
