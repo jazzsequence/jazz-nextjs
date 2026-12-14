@@ -1,19 +1,6 @@
 import type { NextConfig } from "next";
-
-// Origin of the WordPress backend, resolved at build time from the same env vars the rest of
-// the app uses, so moving WordPress to another host (e.g. app.jazzsequence.com) is an env-var
-// change. The fallback is the current production backend.
-const wpOrigin = (() => {
-  const raw = process.env.WORDPRESS_BASE_URL || process.env.WORDPRESS_API_URL;
-  if (raw) {
-    try {
-      return new URL(raw).origin;
-    } catch {
-      /* fall through to the default */
-    }
-  }
-  return "https://jazzsequence.com";
-})();
+// Relative path, not the `@/` alias: the alias is not resolved while the config is loaded.
+import { WORDPRESS_ORIGIN as wpOrigin } from "./src/lib/wordpress/config";
 
 // WordPress login/admin entry points. They live on the backend, never in this app.
 const WP_LOGIN_FILES = ["wp-login.php", "wp-signup.php", "wp-activate.php", "wp-register.php"];
