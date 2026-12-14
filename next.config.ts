@@ -4,8 +4,8 @@ import { WORDPRESS_ORIGIN as wpOrigin } from "./src/lib/wordpress/config";
 
 // WordPress uploads, as next/image sees them. The backend host comes from WORDPRESS_BASE_URL so
 // moving the backend needs no code change; the public site host stays because existing post
-// content and stored featured-image URLs still point at it (and the app rewrites /wp-content to
-// the backend). A host is listed once when the two are the same.
+// content and stored featured-image URLs still point at it. A host is listed once when the two
+// are the same.
 type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
 
 const WP_UPLOADS_PATH = "/wp-content/uploads/**";
