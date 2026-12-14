@@ -530,8 +530,8 @@ not and why.
 
 - Apply it on a branch and run the lift test in the table. Local green is **not**
   sufficient for `next` or `typescript` — both failures only appear in Pantheon's
-  buildpack. See "Next.js version pin" in `@docs/configuration/DEPLOYMENT.md`.
-- If it works: remove the `ignore` entry, update the pin, update DEPLOYMENT.md's
+  buildpack. See "Next.js and the 16.3.x line" in `@docs/configuration/DEPLOYMENT.md`.
+- If it works: remove the `ignore` entry, update DEPLOYMENT.md's
   re-validation log.
 - If it still fails: add a dated row to that log with the build ID and the actual error
   string. "Still broken" without evidence is how a stale assumption survives for years.

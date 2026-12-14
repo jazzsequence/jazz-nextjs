@@ -297,13 +297,13 @@ attached to the homepage, every archive, and every post — triggered a synchron
 delete-sweep that held the webhook connection open past the client timeout, failing
 three `/api/revalidate` E2E tests against Dev. Confirmed fixed on the PR-78 environment.
 
-**Next.js version pin**: `next` is pinned to exactly `16.2.12` (no caret). The 16.3.x
-line fails the Pantheon buildpack at "Finalizing page optimization" with
+**Next.js and the 16.3.x line**: `next` is not pinned — `package.json` uses a caret range
+and Dependabot bumps it. The 16.3.x line fails the Pantheon buildpack at "Finalizing page optimization" with
 `ENOENT: .next/next-server.js.nft.json`, the file-tracing manifest that
 `output: 'standalone'` requires. It does **not** reproduce locally — only in Pantheon's
 Linux buildpack under Turbopack, so a green local build is not sufficient evidence.
 Re-validate on a PR environment before moving to 16.3.x rather than assuming it is still
-broken. The pin stays exact so npm cannot re-resolve into 16.3.x on its own.
+broken. Dependabot is told to skip 16.3.x (below).
 
 **Dependabot**: `16.3.x` is in the `ignore` block of `.github/dependabot.yml`, so it no
 longer opens PRs — including **security** PRs, since a `versions:` ignore suppresses
@@ -317,7 +317,7 @@ the ignore entry when a lift succeeds.
 |---|---|---|
 | 2026-08-17 | 16.3.1 | FAIL — pr-78 build `6c1e9cf6`, `ENOENT next-server.js.nft.json` |
 | 2026-08-31 | 16.3.3 | FAIL — pr-88 build `1fe23cd4`, byte-identical `ENOENT` |
-| 2026-08-31 | 16.2.12 | **Adopted** — current pin; lint/unit/build/E2E green locally, buildpack confirmed on pr-90 |
+| 2026-08-31 | 16.2.12 | **Adopted** at the time; lint/unit/build/E2E green locally, buildpack confirmed on pr-90 |
 | 2026-09-01 | 16.3.4 | FAIL — pr-94 build `1fe6a733`, byte-identical `ENOENT`. Surfaced by Dependabot security PR #94, which proposed 16.3.4 to fix the vendored `sharp` HIGH |
 
 The 16.3.x line has now failed on **16.3.1, 16.3.3 and 16.3.4** with the same error, so
@@ -346,8 +346,8 @@ it opened security PR #94 proposing 16.3.4 for precisely this, and that build fa
 the same `ENOENT`.
 
 But Dependabot's remedy is not the only one. An npm `overrides` block collapses the
-vendored copies onto the already-patched top-level versions, **without touching the `next`
-pin**:
+vendored copies onto the already-patched top-level versions, **without moving `next`
+into 16.3.x**:
 
 ```json
 "overrides": { "postcss": "$postcss", "sharp": "$sharp" }
@@ -369,7 +369,7 @@ signal about the override.
 **Not yet validated on Pantheon**, which is the part that matters: `sharp` is a native
 binary, and `next@16.2.12` declares `sharp: ^0.34.5`, so 0.35.4 is outside its stated
 range. Runtime image optimization is the risk to watch. Local green is not sufficient
-evidence here — that is the whole lesson of the version pin above. Test on a PR
+evidence here — that is the whole lesson of the 16.3.x failures above. Test on a PR
 environment before adopting.
 
 Until then these five alerts are **untested-but-fixable**, not unfixable.
@@ -400,7 +400,7 @@ transitive. Two ways that misleads:
   dependency overrides" below. Check each finding's `nodes` array, not just `via`, to see
   which copy is implicated.
 - **`fixAvailable` can point somewhere dangerous.** For this finding npm reports
-  `next@16.3.4` — precisely the line the pin exists to avoid. **Do not run
+  `next@16.3.4` — precisely the line that fails the buildpack. **Do not run
   `npm audit fix` here**; it would break the Pantheon build.
 
 Read the `via` array — advisory objects are direct, bare strings are transitive — check
@@ -421,7 +421,7 @@ gh api graphql -f query='{securityVulnerabilities(package:"next",ecosystem:NPM,f
 `next` vendored its own `postcss@8.4.31` and `sharp@0.34.5`, which carried five Dependabot
 alerts (2 HIGH + 2 MEDIUM postcss, 1 HIGH sharp). Dependabot's only remedy was bumping
 `next` into 16.3.x, which fails the buildpack — so the override collapses the nested copies
-onto the already-patched top-level versions instead, without touching the pin. The `$name`
+onto the already-patched top-level versions instead, without moving `next`. The `$name`
 form resolves to *this project's declared range*, so it tracks the direct dependency rather
 than duplicating a version that would silently desynchronize.
 
