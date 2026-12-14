@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../mocks/server'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 import { fetchSeriesBySlug, WPNotFoundError, WPAPIError } from '@/lib/wordpress/client'
 
-const API_URL = 'https://jazzsequence.com/wp-json/wp/v2'
+const API_URL = WP_REST_URL
 
 const mockSeries = {
   id: 42,
