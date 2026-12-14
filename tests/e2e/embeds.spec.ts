@@ -143,7 +143,11 @@ test.describe('Embed — SoundCloud (raw iframe)', () => {
     page.on('console', msg => {
       if (msg.type() === 'error') {
         const text = msg.text();
-        const isThirdParty = ['soundcloud.com', 'sndcdn.com'].some(d => text.includes(d));
+        const isThirdParty = ['soundcloud.com', 'sndcdn.com'].some(d => text.includes(d))
+          // Chrome logs "Permissions policy violation: unload is not allowed in this
+          // document." for the SoundCloud player iframe. It names no domain, so the list
+          // above does not match it. Same message class as the error-resilience test below.
+          || text.startsWith('Permissions policy violation');
         if (!isThirdParty) consoleErrors.push(text);
       }
     });
