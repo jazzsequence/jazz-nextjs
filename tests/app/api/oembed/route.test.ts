@@ -6,6 +6,7 @@ import { describe, it, expect } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../../mocks/server'
 import { GET } from '@/app/api/oembed/route'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
 function makeRequest(url: string) {
   return new Request(`http://localhost:3000/api/oembed?url=${encodeURIComponent(url)}`)
@@ -145,7 +146,7 @@ describe('GET /api/oembed', () => {
 })
 
 describe('GET /api/oembed — internal /posts/[slug] URLs', () => {
-  const WORDPRESS_API_URL = process.env.WORDPRESS_API_URL ?? 'https://jazzsequence.com/wp-json/wp/v2'
+  const WORDPRESS_API_URL = WP_REST_URL
 
   it('fetches featured image from WordPress REST API for /posts/[slug] URLs', async () => {
     server.use(

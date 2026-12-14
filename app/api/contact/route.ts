@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-
-const WORDPRESS_BASE_URL = (process.env.WORDPRESS_API_URL ?? 'https://jazzsequence.com/wp-json/wp/v2')
-  .replace('/wp/v2', '')
-
-const CONTACT_ENDPOINT = `${WORDPRESS_BASE_URL}/jazz-nextjs/v1/contact`
+import { CONTACT_ENDPOINT } from '@/lib/wordpress/config'
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)

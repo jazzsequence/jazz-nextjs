@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
 /**
  * GET /api/oembed?url=<external-article-url>
@@ -43,10 +44,9 @@ export async function GET(request: Request) {
   // /posts/[slug]. Fetch the WordPress post by slug to get its featured image.
   if (url.startsWith('/posts/')) {
     const slug = url.replace(/^\/posts\//, '').replace(/\/$/, '')
-    const wpApiBase = process.env.WORDPRESS_API_URL ?? 'https://jazzsequence.com/wp-json/wp/v2'
     try {
       const res = await fetch(
-        `${wpApiBase}/posts?slug=${encodeURIComponent(slug)}&_embed=true`,
+        `${WP_REST_URL}/posts?slug=${encodeURIComponent(slug)}&_embed=true`,
         { next: { revalidate: 3600 } }
       )
       if (res.ok) {

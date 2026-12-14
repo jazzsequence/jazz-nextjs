@@ -6,17 +6,7 @@
  * same source as jazzsequence.com rather than hardcoding values.
  */
 
-const API_BASE_URL = process.env.WORDPRESS_API_URL || 'https://jazzsequence.com/wp-json/wp/v2'
-
-// Derive root from WORDPRESS_API_URL — strip /wp/v2 suffix to get /wp-json root
-const WP_ROOT_URL = (() => {
-  try {
-    const origin = new URL(API_BASE_URL).origin
-    return `${origin}/wp-json`
-  } catch {
-    return 'https://jazzsequence.com/wp-json'
-  }
-})()
+import { WP_JSON_ROOT_URL as WP_ROOT_URL } from '@/lib/wordpress/config'
 
 export interface SiteInfo {
   name: string

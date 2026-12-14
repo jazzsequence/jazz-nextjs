@@ -13,22 +13,16 @@ import SocialScriptLoader from './SocialScriptLoader';
 import WPEmbedCard from './WPEmbedCard';
 import ArticleCardWithImage from './ArticleCardWithImage';
 import type { WPContent, WPTerm } from '@/lib/wordpress/types';
+import { WORDPRESS_HOSTNAME } from '@/lib/wordpress/config';
 
 interface PostContentProps {
   post: WPContent;
 }
 
-// Derive the WordPress backend hostname from env vars so migrating the backend
-// to a different host (e.g. cms.jazzsequence.com) only requires an env var change.
-const WP_BACKEND_HOSTNAME = (() => {
-  const raw = process.env.WORDPRESS_BASE_URL || process.env.WORDPRESS_API_URL
-  if (raw) {
-    try { return new URL(raw).hostname } catch { /* fall through */ }
-  }
-  return 'jazzsequence.com'
-})()
+// The backend hostname comes from WORDPRESS_BASE_URL (see wordpress/config.ts) so migrating
+// the backend to a different host (e.g. app.jazzsequence.com) only requires an env var change.
 // Escape dots for use in a regex (other hostname chars don't need escaping)
-const WP_HOST_RE = WP_BACKEND_HOSTNAME.replace(/\./g, '\\.')
+const WP_HOST_RE = WORDPRESS_HOSTNAME.replace(/\./g, '\\.')
 
 /**
  * Rewrite absolute WordPress backend post/page URLs to relative routes.

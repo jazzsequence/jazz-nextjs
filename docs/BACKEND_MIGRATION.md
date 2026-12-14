@@ -51,12 +51,13 @@ These are **already configurable** — no code changes needed:
 
 | Variable | Default | Controls |
 |---|---|---|
-| `WORDPRESS_API_URL` | `https://jazzsequence.com/wp-json/wp/v2` | All WordPress REST API calls |
-| `GC_API_URL` | `https://jazzsequence.com/wp-json/gc/v1` | Games Collector API |
+| `WORDPRESS_BASE_URL` | `https://jazzsequence.com` | The WordPress backend: every REST call (core, Games Collector, Accelerate, contact), backend-link rewriting, and the login/admin redirects |
 | `REVALIDATE_SECRET` | — | On-demand ISR revalidation endpoint |
 | `SLACK_WEBHOOK_URL` | — | Deployment Slack notifications |
 
-Set `WORDPRESS_API_URL=https://<backend-url>/wp-json/wp/v2` (and `GC_API_URL` similarly) to point the frontend at the new backend. This is the primary migration lever.
+Set `WORDPRESS_BASE_URL=<backend-host>` to point the frontend at the new backend. This is the primary migration lever, and the only one: the REST paths (`/wp-json/wp/v2`, `/wp-json/gc/v1`, …) are fixed in `src/lib/wordpress/config.ts`, so no variable spells them out.
+
+The older `WORDPRESS_API_URL` is still honoured when `WORDPRESS_BASE_URL` is unset (reduced to its origin). `GC_API_URL` is no longer read.
 
 ---
 
@@ -64,31 +65,10 @@ Set `WORDPRESS_API_URL=https://<backend-url>/wp-json/wp/v2` (and `GC_API_URL` si
 
 ### 1. `next.config.ts` — image remote patterns
 
-The backend domain must be in `remotePatterns` for `next/image` to serve images from it:
+`next/image` only optimises images from hosts listed in `images.remotePatterns`. The `/wp-content/uploads/**` pattern is built from `WORDPRESS_BASE_URL` (protocol, hostname and port), so rebuilding with `WORDPRESS_BASE_URL=<backend-host>` allows the new backend with no code change. Two other hosts stay in the list:
 
-```ts
-// next.config.ts — make remotePatterns configurable
-const backendHostname = new URL(
-  process.env.WORDPRESS_BASE_URL || process.env.WORDPRESS_API_URL || 'https://jazzsequence.com'
-).hostname
-
-images: {
-  remotePatterns: [
-    {
-      protocol: 'https',
-      hostname: 'sfo2.digitaloceanspaces.com',
-      pathname: '/cdn.jazzsequence/**',
-    },
-    {
-      protocol: 'https',
-      hostname: backendHostname,
-      pathname: '/wp-content/uploads/**',
-    },
-  ]
-}
-```
-
-This is the one place still hardcoded (`next.config.ts` already reads env vars at build time but the hostname is literal). With this change, rebuilding with `WORDPRESS_BASE_URL=https://<backend-url>` will configure the image optimizer correctly.
+- `sfo2.digitaloceanspaces.com` — the CDN the media library offloads to.
+- `jazzsequence.com` — the public site, because existing post content and stored featured-image URLs still point at it. It is listed once when it is also the backend.
 
 ### 2. CORS on the WordPress backend
 
@@ -120,14 +100,15 @@ Update the endpoint:
 
 ## Code Already Parameterized (Completed)
 
-The following were already hardcoded but have been updated to derive from `WORDPRESS_BASE_URL` / `WORDPRESS_API_URL`:
+Everything that talks to the backend takes its origin and paths from `src/lib/wordpress/config.ts`, the only file that reads the backend env vars:
 
-- `src/lib/wordpress/greeting.ts` — Accelerate audience endpoint
-- `src/lib/url-transform.ts` — Menu URL hostname check
+- `src/lib/wordpress/client.ts`, `comments.ts`, `greeting.ts`, `site-info.ts` — REST calls
+- `app/api/comments`, `app/api/contact`, `app/api/oembed` — server-side calls to WordPress
+- `src/lib/url-transform.ts` — menu URL hostname check
 - `src/components/PostContent.tsx` — `rewriteInternalLinks` regexes
 - `next.config.ts` — `redirects()` target for WordPress login/admin paths (see below)
 
-These all fall back to `jazzsequence.com` when env vars are absent.
+These fall back to `jazzsequence.com` when the variable is absent.
 
 ### WordPress login/admin redirects
 
@@ -139,29 +120,31 @@ Requests to WordPress login and admin paths are redirected to the backend, so th
 
 Things a migrator needs to know:
 
-- **The target is fixed at build time.** It comes from `WORDPRESS_BASE_URL`, falling back to the origin of `WORDPRESS_API_URL`, then `https://jazzsequence.com`. Changing either variable needs a rebuild and deploy before the redirect follows.
+- **The target is fixed at build time.** It comes from `WORDPRESS_BASE_URL`, falling back to the origin of the legacy `WORDPRESS_API_URL`, then `https://jazzsequence.com`. Changing the variable needs a rebuild and deploy before the redirect follows.
 - **They are 307s, not 308s**, so a browser never caches a redirect to a backend host that may move. Query strings (`redirect_to`, `action`, …) pass through.
-- **A host guard prevents loops.** The rules are skipped on the backend host itself, so if the frontend ever answers on the host the variables name (during the cutover window, say), `/wp-admin` does not redirect to itself.
+- **A host guard prevents loops.** The rules are skipped on the backend host itself, so if the frontend ever answers on the host the variable names (during the cutover window, say), `/wp-admin` does not redirect to itself.
 - **They are not cached by the CDN.** The year-long `Surrogate-Control` rule in `next.config.ts` is not applied to redirect responses, so a stale backend host is not served after a change.
 - `/login`, `/admin` and `/dashboard` would shadow a WordPress page with the same slug. None exists today.
 
 ---
 
-## New Environment Variable
+## Environment Variable
 
-Add to `.env.local` for local dev and Pantheon secrets for production:
+Set one variable, in `.env.local` for local dev and in Pantheon secrets for production:
 
 ```bash
-# Base URL of the WordPress backend (no trailing slash)
-# All other WordPress URLs are derived from this or from WORDPRESS_API_URL
-WORDPRESS_BASE_URL=https://live-jazzsequence-backend.pantheonsite.io
-
-# These are already env-var-driven but must be updated:
-WORDPRESS_API_URL=https://live-jazzsequence-backend.pantheonsite.io/wp-json/wp/v2
-GC_API_URL=https://live-jazzsequence-backend.pantheonsite.io/wp-json/gc/v1
+# The WordPress backend. A bare hostname is enough: https is assumed.
+WORDPRESS_BASE_URL=live-jazzsequence-backend.pantheonsite.io
 ```
 
-`WORDPRESS_BASE_URL` is the single source of truth. `WORDPRESS_API_URL` and `GC_API_URL` can be derived from it but are explicit for clarity.
+How the value is read:
+
+- **No scheme means https.** Give an explicit scheme only to override it, e.g. `http://localhost:8080` for a local WordPress.
+- **Only the origin is kept.** A path, query string or trailing slash is dropped, so `https://app.jazzsequence.com/wp-json/` and `app.jazzsequence.com` mean the same thing.
+- **A malformed value fails the build.** It does not fall back to `jazzsequence.com`: that would quietly send traffic and the login redirects to a backend nobody configured. The error names the variable.
+- **It is read at build time.** Changing it needs a rebuild and deploy.
+
+`WORDPRESS_BASE_URL` is the single source of truth. The older `WORDPRESS_API_URL` is only a fallback and `GC_API_URL` is ignored.
 
 ---
 
@@ -184,8 +167,8 @@ GC_API_URL=https://live-jazzsequence-backend.pantheonsite.io/wp-json/gc/v1
 
 ### Update Next.js Frontend
 
-7. Set `WORDPRESS_BASE_URL`, `WORDPRESS_API_URL`, `GC_API_URL` in Pantheon secrets
-8. Update `next.config.ts` image remote patterns (see above)
+7. Set `WORDPRESS_BASE_URL` to the backend host
+8. Confirm the image remote patterns allow the backend host (they follow `WORDPRESS_BASE_URL`; see above)
 9. Update `.mcp.json` endpoint
 10. Rebuild and deploy the Next.js frontend
 11. Test all page types: homepage, posts, pages, archives, games

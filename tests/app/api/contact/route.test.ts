@@ -3,8 +3,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '../../../mocks/server'
 
 import { POST } from '@/app/api/contact/route'
-
-const WP_CONTACT_URL = 'https://jazzsequence.com/wp-json/jazz-nextjs/v1/contact'
+import { CONTACT_ENDPOINT as WP_CONTACT_URL } from '@/lib/wordpress/config'
 
 function makeRequest(body: unknown): Request {
   return new Request('http://localhost/api/contact', {
@@ -16,7 +15,6 @@ function makeRequest(body: unknown): Request {
 
 beforeEach(() => {
   vi.clearAllMocks()
-  process.env.WORDPRESS_API_URL = 'https://jazzsequence.com/wp-json/wp/v2'
   process.env.WORDPRESS_USERNAME = 'test-user'
   process.env.WORDPRESS_APP_PASSWORD = 'test-password'
 })

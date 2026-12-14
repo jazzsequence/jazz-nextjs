@@ -328,12 +328,10 @@ The `next.config.ts` includes:
 
 Environment variables should be configured as Pantheon secrets, never committed to the repository. Changing one takes a rebuild before the application sees it — see `docs/configuration/DEPLOYMENT.md`.
 
-Required variables:
-- `WORDPRESS_API_URL` - WordPress REST API endpoint (e.g. `https://jazzsequence.com/wp-json/wp/v2`)
-- `GC_API_URL` - Games Collector API endpoint
+Variables:
+- `WORDPRESS_BASE_URL` - The WordPress backend, e.g. `app.jazzsequence.com` (https is assumed; give `http://localhost:8080` to override). Defaults to `https://jazzsequence.com`. The REST paths are fixed in code, so this is the only variable naming the backend. A malformed value fails the build. The older `WORDPRESS_API_URL` is still honoured when this is unset; `GC_API_URL` is no longer read.
 - `REVALIDATE_SECRET` - Secret token for on-demand ISR revalidation
 - `SLACK_WEBHOOK_URL` - Slack webhook for deployment notifications (optional)
-- `WORDPRESS_BASE_URL` - WordPress backend base URL (used for future backend migration; defaults to the origin of `WORDPRESS_API_URL`)
 
 Create a `.env.local` file for local development (excluded from git). See [configuration/DEPLOYMENT.md](docs/configuration/DEPLOYMENT.md) for full details.
 

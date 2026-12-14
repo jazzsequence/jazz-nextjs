@@ -83,9 +83,17 @@ describe('next.config.ts redirects()', () => {
       expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://app.jazzsequence.com/wp-login.php')
     })
 
-    it('falls back to the default origin when the env var is not a valid URL', async () => {
-      const rules = await loadRedirects({ base: 'not a url' })
-      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://jazzsequence.com/wp-login.php')
+    it('assumes https when WORDPRESS_BASE_URL is a bare hostname', async () => {
+      const rules = await loadRedirects({ base: 'app.jazzsequence.com' })
+      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://app.jazzsequence.com/wp-login.php')
+      // The loop guard must key on the same host the redirects point at.
+      expect(bySource(rules, '/wp-login.php')?.missing).toEqual([
+        { type: 'host', value: 'app\\.jazzsequence\\.com' },
+      ])
+    })
+
+    it('fails the build for an unparseable env var instead of redirecting to a different backend', async () => {
+      await expect(loadRedirects({ base: 'not a url' })).rejects.toThrow(/WORDPRESS_BASE_URL/)
     })
   })
 

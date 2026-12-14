@@ -24,7 +24,7 @@ if (result.error) {
   console.warn('   This is normal in production (Pantheon) where env vars are set in dashboard');
 } else {
   console.log('✅ Loaded environment variables from .env.local');
-  console.log('   WORDPRESS_API_URL:', process.env.WORDPRESS_API_URL ? '✓ set' : '✗ not set');
+  console.log('   WORDPRESS_BASE_URL:', process.env.WORDPRESS_BASE_URL ? '✓ set' : '✗ not set (defaults to https://jazzsequence.com)');
   console.log('   WORDPRESS_USERNAME:', process.env.WORDPRESS_USERNAME ? '✓ set' : '✗ not set');
   console.log('   WORDPRESS_APP_PASSWORD:', process.env.WORDPRESS_APP_PASSWORD ? '✓ set' : '✗ not set');
 }

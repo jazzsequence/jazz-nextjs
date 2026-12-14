@@ -1,23 +1,22 @@
 import { http, HttpResponse } from 'msw'
 import { mockPosts, mockPages } from './wordpress-data'
-
-const WORDPRESS_API_URL = process.env.WORDPRESS_API_URL || 'https://jazzsequence.com/wp-json/wp/v2'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
 export const handlers = [
   // Get posts
-  http.get(`${WORDPRESS_API_URL}/posts`, () => {
+  http.get(`${WP_REST_URL}/posts`, () => {
     return HttpResponse.json(mockPosts)
   }),
 
   // Get single post
-  http.get(`${WORDPRESS_API_URL}/posts/:id`, ({ params }) => {
+  http.get(`${WP_REST_URL}/posts/:id`, ({ params }) => {
     const { id } = params
     const post = mockPosts.find((p) => p.id === Number(id))
     return post ? HttpResponse.json(post) : new HttpResponse(null, { status: 404 })
   }),
 
   // Get posts by slug
-  http.get(`${WORDPRESS_API_URL}/posts`, ({ request }) => {
+  http.get(`${WP_REST_URL}/posts`, ({ request }) => {
     const url = new URL(request.url)
     const slug = url.searchParams.get('slug')
 
@@ -30,19 +29,19 @@ export const handlers = [
   }),
 
   // Get pages
-  http.get(`${WORDPRESS_API_URL}/pages`, () => {
+  http.get(`${WP_REST_URL}/pages`, () => {
     return HttpResponse.json(mockPages)
   }),
 
   // Get single page
-  http.get(`${WORDPRESS_API_URL}/pages/:id`, ({ params }) => {
+  http.get(`${WP_REST_URL}/pages/:id`, ({ params }) => {
     const { id } = params
     const page = mockPages.find((p) => p.id === Number(id))
     return page ? HttpResponse.json(page) : new HttpResponse(null, { status: 404 })
   }),
 
   // Get pages by slug
-  http.get(`${WORDPRESS_API_URL}/pages`, ({ request }) => {
+  http.get(`${WP_REST_URL}/pages`, ({ request }) => {
     const url = new URL(request.url)
     const slug = url.searchParams.get('slug')
 
@@ -55,7 +54,7 @@ export const handlers = [
   }),
 
   // Get categories
-  http.get(`${WORDPRESS_API_URL}/categories`, () => {
+  http.get(`${WP_REST_URL}/categories`, () => {
     return HttpResponse.json([
       { id: 1, name: 'Uncategorized', slug: 'uncategorized' },
       { id: 2, name: 'Technology', slug: 'technology' },
@@ -64,7 +63,7 @@ export const handlers = [
   }),
 
   // Get tags
-  http.get(`${WORDPRESS_API_URL}/tags`, () => {
+  http.get(`${WP_REST_URL}/tags`, () => {
     return HttpResponse.json([
       { id: 1, name: 'JavaScript', slug: 'javascript' },
       { id: 2, name: 'React', slug: 'react' },
@@ -84,7 +83,7 @@ export const handlers = [
 
   // Post pages fetch comments during render. fetchComments() treats 404 as "no
   // comments"; an empty array is the same outcome without the unhandled-request error.
-  http.get(`${WORDPRESS_API_URL}/comments`, () => {
+  http.get(`${WP_REST_URL}/comments`, () => {
     return HttpResponse.json([])
   }),
 

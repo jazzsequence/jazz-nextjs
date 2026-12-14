@@ -775,7 +775,7 @@ WordPress displays application passwords with spaces for readability (e.g., `4Wj
 
 **Example `.env.local`**:
 ```bash
-WORDPRESS_API_URL=https://jazzsequence.com/wp-json/wp/v2
+WORDPRESS_BASE_URL=jazzsequence.com  # https is assumed; only the backend host is needed
 WORDPRESS_USERNAME=your_username
 WORDPRESS_APP_PASSWORD=4Wjp1234abcdefgh  # NO SPACES!
 ```

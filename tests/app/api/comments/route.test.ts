@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../../mocks/server'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
-const WP_COMMENTS_URL = 'https://jazzsequence.com/wp-json/wp/v2/comments'
+const WP_COMMENTS_URL = `${WP_REST_URL}/comments`
 
 // Lazy import so env vars are set before the module resolves
 async function importRoute() {
@@ -24,7 +25,6 @@ function postRequest(body: unknown): Request {
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
-  process.env.WORDPRESS_API_URL = 'https://jazzsequence.com/wp-json/wp/v2'
 })
 
 const mockComment = {
