@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { fetchComments } from '@/lib/wordpress/comments'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
-const WP_API_URL = process.env.WORDPRESS_API_URL ?? 'https://jazzsequence.com/wp-json/wp/v2'
-const WP_COMMENTS_URL = `${WP_API_URL}/comments`
+const WP_COMMENTS_URL = `${WP_REST_URL}/comments`
 
 function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
