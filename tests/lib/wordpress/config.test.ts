@@ -25,9 +25,9 @@ afterEach(() => {
 })
 
 describe('WORDPRESS_ORIGIN', () => {
-  it('defaults to https://jazzsequence.com when nothing is set', async () => {
+  it('defaults to the backend host, https://app.jazzsequence.com, when nothing is set', async () => {
     const { WORDPRESS_ORIGIN } = await loadConfig()
-    expect(WORDPRESS_ORIGIN).toBe('https://jazzsequence.com')
+    expect(WORDPRESS_ORIGIN).toBe('https://app.jazzsequence.com')
   })
 
   it('uses WORDPRESS_BASE_URL', async () => {
@@ -72,7 +72,7 @@ describe('WORDPRESS_ORIGIN', () => {
 
     it('treats a whitespace-only value as unset', async () => {
       const { WORDPRESS_ORIGIN } = await loadConfig({ base: '   ' })
-      expect(WORDPRESS_ORIGIN).toBe('https://jazzsequence.com')
+      expect(WORDPRESS_ORIGIN).toBe('https://app.jazzsequence.com')
     })
   })
 

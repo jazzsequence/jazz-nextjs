@@ -65,9 +65,9 @@ describe('next.config.ts redirects()', () => {
   })
 
   describe('where they are redirected to', () => {
-    it('defaults to jazzsequence.com when no backend env var is set', async () => {
+    it('defaults to the backend, app.jazzsequence.com, when no backend env var is set', async () => {
       const rules = await loadRedirects()
-      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://jazzsequence.com/wp-login.php')
+      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://app.jazzsequence.com/wp-login.php')
     })
 
     it('derives the origin from WORDPRESS_API_URL, ignoring its /wp-json/wp/v2 path', async () => {

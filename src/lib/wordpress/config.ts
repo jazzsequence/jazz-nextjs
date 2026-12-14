@@ -11,7 +11,12 @@
  * so it uses a relative path and must not use the `@/` alias or import anything else.
  */
 
-const DEFAULT_ORIGIN = 'https://jazzsequence.com'
+/**
+ * The WordPress backend, which is not the public site. jazzsequence.com is served by this
+ * Next.js app, so pointing the default at it would make the app request itself. The public
+ * host is PUBLIC_SITE_HOSTNAME below.
+ */
+const DEFAULT_ORIGIN = 'https://app.jazzsequence.com'
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 
