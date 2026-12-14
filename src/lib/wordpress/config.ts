@@ -61,6 +61,18 @@ export function resolveWordPressOrigin(
 export const WORDPRESS_ORIGIN = resolveWordPressOrigin()
 export const WORDPRESS_HOSTNAME = new URL(WORDPRESS_ORIGIN).hostname
 
+/**
+ * The public site's own host. WordPress keeps writing links, menu items and stored image URLs
+ * with it (WP_HOME) after the backend moves to another host, so a link on it still belongs to
+ * this site. It is the public identity, not the backend, so it is not read from the env.
+ */
+export const PUBLIC_SITE_HOSTNAME = 'jazzsequence.com'
+
+/** Every host WordPress may write an internal link with: the backend and the public site. */
+export const WORDPRESS_LINK_HOSTNAMES: string[] = Array.from(
+  new Set([WORDPRESS_HOSTNAME, PUBLIC_SITE_HOSTNAME]),
+)
+
 export const WP_JSON_ROOT_URL = `${WORDPRESS_ORIGIN}/wp-json`
 export const WP_REST_URL = `${WP_JSON_ROOT_URL}/wp/v2`
 export const GC_REST_URL = `${WP_JSON_ROOT_URL}/gc/v1`

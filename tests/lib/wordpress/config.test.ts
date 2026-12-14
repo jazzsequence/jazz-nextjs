@@ -126,3 +126,20 @@ describe('derived values', () => {
     expect(GC_REST_URL).toBe('https://app.jazzsequence.com/wp-json/gc/v1')
   })
 })
+
+describe('hostnames WordPress writes links with', () => {
+  it('names the public site host', async () => {
+    const { PUBLIC_SITE_HOSTNAME } = await loadConfig({ base: 'app.jazzsequence.com' })
+    expect(PUBLIC_SITE_HOSTNAME).toBe('jazzsequence.com')
+  })
+
+  it('lists the backend and the public site host', async () => {
+    const { WORDPRESS_LINK_HOSTNAMES } = await loadConfig({ base: 'app.jazzsequence.com' })
+    expect([...WORDPRESS_LINK_HOSTNAMES].sort()).toEqual(['app.jazzsequence.com', 'jazzsequence.com'])
+  })
+
+  it('lists a host once when the backend is the public site host', async () => {
+    const { WORDPRESS_LINK_HOSTNAMES } = await loadConfig({ base: 'jazzsequence.com' })
+    expect(WORDPRESS_LINK_HOSTNAMES).toEqual(['jazzsequence.com'])
+  })
+})
