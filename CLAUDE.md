@@ -197,7 +197,7 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 ## Project Architecture
 
 ### Tech Stack
-- **Framework**: Next.js 16.2.12 (Turbopack) — pinned exactly, see the version-pin note below
+- **Framework**: Next.js (Turbopack) — not pinned: `package.json` uses a caret range and Dependabot bumps it. The one restriction is Dependabot's ignore of the 16.3.x line (Pantheon buildpack failure), see `@docs/configuration/DEPLOYMENT.md`
 - **React**: 19.2.8
 - **WordPress**: Headless CMS (jazzsequence.com)
 - **Testing**: Vitest 4.1.11, Playwright 1.62.1
@@ -206,11 +206,6 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 - **HTML Sanitization**: `sanitize-html` (PostContent, server-side); `dompurify` (GreetingClient, client-side); `stripHtml()` util (PostCard/SearchResults excerpts)
 - **CDN cache invalidation**: `@pantheon-systems/nextjs-cache-handler` v0.11.0, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()` (0.11.0 awaits it on every `get()`/`set()`, and its GCS I/O has no timeout). Live is still pinned to 0.9.0 — see DEPLOYMENT.md. The handler manages edge cache clearing internally. The `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping in GCS and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. The previous `proxy.ts` Surrogate-Key middleware and `scripts/patch-cache-handler.mjs` postinstall patch have been removed as part of the v0.6.0 migration.
   - **As of v0.9.0**, `revalidateTag()` no longer *deletes* the cache entries it revalidates — it marks them stale via the shared `tagsManifest` (matching Next's own `FileSystemCache.revalidateTag`), so the last-good value stays servable while Next revalidates in the background. This is why high-cardinality tags are now fast: revalidating `posts` (homepage + every archive + every post) previously triggered a synchronous delete-sweep that held the webhook connection open past the client timeout and failed three `/api/revalidate` E2E tests. Confirmed fixed on the PR-78 Pantheon environment.
-- **Next.js is pinned to exactly `16.2.12`** (no caret). The **16.3.x line** fails Pantheon's buildpack at "Finalizing page optimization" with `ENOENT: .next/next-server.js.nft.json`, which `output: 'standalone'` requires. It does **not** reproduce locally — only in Pantheon's Linux buildpack under Turbopack. Re-validate on a PR environment before moving to 16.3.x; do not assume it is still broken.
-  - Re-validated 2026-08-31 on 16.3.3 (pr-88 build `1fe23cd4`) and 2026-09-01 on 16.3.4
-    (pr-94 build `1fe6a733`): both still fail, byte-identical `ENOENT`. Three releases, one
-    error — treat 16.3.x as broken, not flaky.
-  - Moved 16.2.7 → 16.2.12 the same day: a patch bump within the working minor line that clears all nine open advisories (all patched in 16.2.11). See the "Next.js version pin" section in `@docs/configuration/DEPLOYMENT.md`.
 
 ### Design Patterns
 - Domain-Driven Design with bounded contexts
