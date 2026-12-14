@@ -4,6 +4,7 @@
  */
 
 import type { z } from 'zod'
+import { WP_REST_URL, GC_REST_URL } from './config'
 import {
   WPPostSchema,
   WPPostsSchema,
@@ -51,11 +52,9 @@ import type {
 
 // ===== Configuration =====
 
-const API_BASE_URL =
-  process.env.WORDPRESS_API_URL || 'https://jazzsequence.com/wp-json/wp/v2'
-
-const GC_API_BASE_URL =
-  process.env.GC_API_URL || 'https://jazzsequence.com/wp-json/gc/v1'
+// The backend origin comes from WORDPRESS_BASE_URL alone; the REST paths are fixed in config.ts.
+const API_BASE_URL = WP_REST_URL
+const GC_API_BASE_URL = GC_REST_URL
 
 const WORDPRESS_USERNAME = process.env.WORDPRESS_USERNAME
 const WORDPRESS_APP_PASSWORD = process.env.WORDPRESS_APP_PASSWORD

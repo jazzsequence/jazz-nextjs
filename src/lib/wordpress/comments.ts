@@ -1,7 +1,6 @@
 import sanitizeHtml from 'sanitize-html'
 import type { WPComment } from '@/lib/wordpress/types'
-
-const WP_API_URL = process.env.WORDPRESS_API_URL ?? 'https://jazzsequence.com/wp-json/wp/v2'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 
 const COMMENT_ALLOWED_TAGS = [
   'p', 'br', 'blockquote', 'pre', 'code',
@@ -31,7 +30,7 @@ function sanitizeComment(comment: WPComment): WPComment {
 }
 
 export async function fetchComments(postId: number): Promise<WPComment[]> {
-  const url = new URL(`${WP_API_URL}/comments`)
+  const url = new URL(`${WP_REST_URL}/comments`)
   url.searchParams.set('post', String(postId))
   url.searchParams.set('type', 'comment')
   url.searchParams.set('per_page', '100')
