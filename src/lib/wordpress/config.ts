@@ -1,0 +1,68 @@
+/**
+ * WordPress backend configuration — the single place that reads the backend env vars.
+ *
+ * One variable, WORDPRESS_BASE_URL, names the backend (e.g. `app.jazzsequence.com`). The
+ * REST paths below are fixed in code: they are known, and spelling them out in an env var
+ * would lock a particular URL pattern into configuration (and give a second place to get
+ * wrong when the backend moves).
+ *
+ * Values are computed when this module is evaluated, i.e. at build time, so changing the
+ * variable needs a rebuild. That is also true of `next.config.ts`, which imports this file —
+ * so it uses a relative path and must not use the `@/` alias or import anything else.
+ */
+
+const DEFAULT_ORIGIN = 'https://jazzsequence.com'
+
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
+
+/**
+ * Reduce a user-supplied backend URL to its origin.
+ *
+ * The scheme is added *before* parsing: `new URL('app.example.com:8080')` does not throw, it
+ * reads "app.example.com:" as the protocol and yields an origin of "null".
+ */
+function toOrigin(raw: string, source: string): string {
+  const invalid = () =>
+    new Error(
+      `Invalid ${source}: expected a hostname or an http(s) URL such as "app.jazzsequence.com".`,
+    )
+
+  let url: URL
+  try {
+    url = new URL(HAS_SCHEME.test(raw) ? raw : `https://${raw}`)
+  } catch {
+    throw invalid()
+  }
+  if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) {
+    throw invalid()
+  }
+  return url.origin
+}
+
+/**
+ * Resolve the backend origin: WORDPRESS_BASE_URL, else the origin of the legacy
+ * WORDPRESS_API_URL (so an existing deployment keeps working), else the default.
+ *
+ * A malformed value throws. Falling back to the default would send production traffic and
+ * redirects to a different backend than the one that was configured, and nobody would notice.
+ */
+export function resolveWordPressOrigin(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const base = env.WORDPRESS_BASE_URL?.trim()
+  if (base) return toOrigin(base, 'WORDPRESS_BASE_URL')
+
+  const legacyApi = env.WORDPRESS_API_URL?.trim()
+  if (legacyApi) return toOrigin(legacyApi, 'WORDPRESS_API_URL')
+
+  return DEFAULT_ORIGIN
+}
+
+export const WORDPRESS_ORIGIN = resolveWordPressOrigin()
+export const WORDPRESS_HOSTNAME = new URL(WORDPRESS_ORIGIN).hostname
+
+export const WP_JSON_ROOT_URL = `${WORDPRESS_ORIGIN}/wp-json`
+export const WP_REST_URL = `${WP_JSON_ROOT_URL}/wp/v2`
+export const GC_REST_URL = `${WP_JSON_ROOT_URL}/gc/v1`
+export const ACCELERATE_REST_URL = `${WP_JSON_ROOT_URL}/accelerate/v1`
+export const CONTACT_ENDPOINT = `${WP_JSON_ROOT_URL}/jazz-nextjs/v1/contact`
