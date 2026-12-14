@@ -8,7 +8,7 @@ import { botBypassHeaders } from './support/bot-bypass'
  * Uses Node fetch with redirect: 'manual' — neither Playwright's `request` nor the shared `api`
  * client can be told not to follow, and following would leave this app for the real WordPress.
  * Only the path of Location is asserted for the target, not its host: the host comes from
- * WORDPRESS_BASE_URL / WORDPRESS_API_URL, which differs per environment.
+ * WORDPRESS_BASE_URL, which differs per environment.
  */
 const token = process.env.BOT_BYPASS_TOKEN
 

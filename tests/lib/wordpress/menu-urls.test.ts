@@ -48,7 +48,6 @@ async function fetchMenuUrls(urls: string[]): Promise<string[]> {
 
 beforeEach(() => {
   vi.stubEnv('WORDPRESS_BASE_URL', 'app.example.com')
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.resetModules()
 })
 

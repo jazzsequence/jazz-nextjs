@@ -15,7 +15,6 @@ vi.mock('@/components/SocialScriptLoader', () => ({ default: () => null }))
 
 beforeEach(() => {
   vi.stubEnv('WORDPRESS_BASE_URL', 'app.example.com')
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.resetModules()
 })
 
