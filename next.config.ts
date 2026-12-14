@@ -2,6 +2,28 @@ import type { NextConfig } from "next";
 // Relative path, not the `@/` alias: the alias is not resolved while the config is loaded.
 import { WORDPRESS_ORIGIN as wpOrigin } from "./src/lib/wordpress/config";
 
+// WordPress uploads, as next/image sees them. The backend host comes from WORDPRESS_BASE_URL so
+// moving the backend needs no code change; the public site host stays because existing post
+// content and stored featured-image URLs still point at it (and the app rewrites /wp-content to
+// the backend). A host is listed once when the two are the same.
+type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
+
+const WP_UPLOADS_PATH = "/wp-content/uploads/**";
+const PUBLIC_SITE_HOST = "jazzsequence.com";
+
+const backendUrl = new URL(wpOrigin);
+const wpUploadPatterns: RemotePattern[] = [
+  {
+    protocol: backendUrl.protocol === "http:" ? "http" : "https",
+    hostname: backendUrl.hostname,
+    ...(backendUrl.port && { port: backendUrl.port }),
+    pathname: WP_UPLOADS_PATH,
+  },
+  ...(backendUrl.hostname === PUBLIC_SITE_HOST && backendUrl.protocol === "https:" && !backendUrl.port
+    ? []
+    : [{ protocol: "https" as const, hostname: PUBLIC_SITE_HOST, pathname: WP_UPLOADS_PATH }]),
+];
+
 // WordPress login/admin entry points. They live on the backend, never in this app.
 const WP_LOGIN_FILES = ["wp-login.php", "wp-signup.php", "wp-activate.php", "wp-register.php"];
 
@@ -87,11 +109,7 @@ const nextConfig: NextConfig = {
         hostname: "sfo2.digitaloceanspaces.com",
         pathname: "/cdn.jazzsequence/**",
       },
-      {
-        protocol: "https",
-        hostname: "jazzsequence.com",
-        pathname: "/wp-content/uploads/**",
-      },
+      ...wpUploadPatterns,
     ],
   },
 };
