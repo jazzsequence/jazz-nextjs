@@ -57,7 +57,7 @@ These are **already configurable** — no code changes needed:
 
 Set `WORDPRESS_BASE_URL=<backend-host>` to point the frontend at the new backend. This is the primary migration lever, and the only one: the REST paths (`/wp-json/wp/v2`, `/wp-json/gc/v1`, …) are fixed in `src/lib/wordpress/config.ts`, so no variable spells them out.
 
-The older `WORDPRESS_API_URL` is still honoured when `WORDPRESS_BASE_URL` is unset (reduced to its origin), so an existing deployment keeps working until its secrets are updated. `GC_API_URL` is no longer read.
+The older `WORDPRESS_API_URL` is still honoured when `WORDPRESS_BASE_URL` is unset (reduced to its origin). `GC_API_URL` is no longer read.
 
 ---
 
@@ -65,29 +65,10 @@ The older `WORDPRESS_API_URL` is still honoured when `WORDPRESS_BASE_URL` is uns
 
 ### 1. `next.config.ts` — image remote patterns
 
-The backend domain must be in `remotePatterns` for `next/image` to serve images from it:
+`next/image` only optimises images from hosts listed in `images.remotePatterns`. The `/wp-content/uploads/**` pattern is built from `WORDPRESS_BASE_URL` (protocol, hostname and port), so rebuilding with `WORDPRESS_BASE_URL=<backend-host>` allows the new backend with no code change. Two other hosts stay in the list:
 
-```ts
-// next.config.ts — make remotePatterns configurable
-import { WORDPRESS_HOSTNAME as backendHostname } from "./src/lib/wordpress/config";
-
-images: {
-  remotePatterns: [
-    {
-      protocol: 'https',
-      hostname: 'sfo2.digitaloceanspaces.com',
-      pathname: '/cdn.jazzsequence/**',
-    },
-    {
-      protocol: 'https',
-      hostname: backendHostname,
-      pathname: '/wp-content/uploads/**',
-    },
-  ]
-}
-```
-
-This is the one place still hardcoded: `remotePatterns` in `next.config.ts` names `jazzsequence.com` literally. With this change, rebuilding with `WORDPRESS_BASE_URL=<backend-host>` will configure the image optimizer correctly.
+- `sfo2.digitaloceanspaces.com` — the CDN the media library offloads to.
+- `jazzsequence.com` — the public site, because existing post content and stored featured-image URLs still point at it. It is listed once when it is also the backend.
 
 ### 2. CORS on the WordPress backend
 
@@ -163,7 +144,7 @@ How the value is read:
 - **A malformed value fails the build.** It does not fall back to `jazzsequence.com`: that would quietly send traffic and the login redirects to a backend nobody configured. The error names the variable.
 - **It is read at build time.** Changing it needs a rebuild and deploy.
 
-`WORDPRESS_BASE_URL` is the single source of truth. Remove `WORDPRESS_API_URL` and `GC_API_URL` from Pantheon secrets once it is set; the first is only a fallback, the second is ignored.
+`WORDPRESS_BASE_URL` is the single source of truth. The older `WORDPRESS_API_URL` is only a fallback and `GC_API_URL` is ignored.
 
 ---
 
@@ -186,8 +167,8 @@ How the value is read:
 
 ### Update Next.js Frontend
 
-7. Set `WORDPRESS_BASE_URL` in Pantheon secrets, and remove `WORDPRESS_API_URL` and `GC_API_URL`
-8. Update `next.config.ts` image remote patterns (see above)
+7. Set `WORDPRESS_BASE_URL` to the backend host
+8. Confirm the image remote patterns allow the backend host (they follow `WORDPRESS_BASE_URL`; see above)
 9. Update `.mcp.json` endpoint
 10. Rebuild and deploy the Next.js frontend
 11. Test all page types: homepage, posts, pages, archives, games
