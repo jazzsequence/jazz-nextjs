@@ -1,5 +1,23 @@
 import type { NextConfig } from "next";
 
+// Origin of the WordPress backend, resolved at build time from the same env vars the rest of
+// the app uses, so moving WordPress to another host (e.g. app.jazzsequence.com) is an env-var
+// change. The fallback is the current production backend.
+const wpOrigin = (() => {
+  const raw = process.env.WORDPRESS_BASE_URL || process.env.WORDPRESS_API_URL;
+  if (raw) {
+    try {
+      return new URL(raw).origin;
+    } catch {
+      /* fall through to the default */
+    }
+  }
+  return "https://jazzsequence.com";
+})();
+
+// WordPress login/admin entry points. They live on the backend, never in this app.
+const WP_LOGIN_FILES = ["wp-login.php", "wp-signup.php", "wp-activate.php", "wp-register.php"];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "standalone", // Required for Pantheon deployment
@@ -42,6 +60,35 @@ const nextConfig: NextConfig = {
         ],
       },
 
+    ];
+  },
+
+  // Send WordPress login/admin paths to the WordPress backend.
+  //
+  // - /login, /admin and /dashboard are WordPress core's own aliases (wp_redirect_admin_locations)
+  //   for wp-login.php / wp-admin; mapped the same way so they keep working.
+  // - 307, not 308: a permanent redirect is cached by browsers indefinitely, and the backend host
+  //   is expected to move. 307 also preserves the method, so a stray POST to wp-login.php survives.
+  // - Query strings (redirect_to, action, _wpnonce…) are passed through by Next automatically.
+  // - `missing` host: if this app ever answers on the backend host itself (cutover window, or
+  //   WORDPRESS_BASE_URL pointing at the frontend), redirecting to that same host would loop forever.
+  async redirects() {
+    const notOnBackendHost = [
+      { type: "host" as const, value: new URL(wpOrigin).hostname.replace(/\./g, "\\.") },
+    ];
+    const toBackend = (source: string, path: string) => ({
+      source,
+      destination: `${wpOrigin}${path}`,
+      permanent: false,
+      missing: notOnBackendHost,
+    });
+
+    return [
+      toBackend("/wp-admin/:path*", "/wp-admin/:path*"),
+      ...WP_LOGIN_FILES.map((file) => toBackend(`/${file}`, `/${file}`)),
+      toBackend("/login", "/wp-login.php"),
+      toBackend("/admin", "/wp-admin/"),
+      toBackend("/dashboard", "/wp-admin/"),
     ];
   },
 

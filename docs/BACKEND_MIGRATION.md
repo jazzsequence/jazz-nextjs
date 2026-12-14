@@ -125,8 +125,25 @@ The following were already hardcoded but have been updated to derive from `WORDP
 - `src/lib/wordpress/greeting.ts` — Accelerate audience endpoint
 - `src/lib/url-transform.ts` — Menu URL hostname check
 - `src/components/PostContent.tsx` — `rewriteInternalLinks` regexes
+- `next.config.ts` — `redirects()` target for WordPress login/admin paths (see below)
 
 These all fall back to `jazzsequence.com` when env vars are absent.
+
+### WordPress login/admin redirects
+
+Requests to WordPress login and admin paths are redirected to the backend, so the frontend never 404s on them once it owns the public domain:
+
+- `/wp-admin` and everything under it
+- `/wp-login.php`, `/wp-signup.php`, `/wp-activate.php`, `/wp-register.php`
+- WordPress core's aliases: `/login` → `wp-login.php`, `/admin` and `/dashboard` → `/wp-admin/`
+
+Things a migrator needs to know:
+
+- **The target is fixed at build time.** It comes from `WORDPRESS_BASE_URL`, falling back to the origin of `WORDPRESS_API_URL`, then `https://jazzsequence.com`. Changing either variable needs a rebuild and deploy before the redirect follows.
+- **They are 307s, not 308s**, so a browser never caches a redirect to a backend host that may move. Query strings (`redirect_to`, `action`, …) pass through.
+- **A host guard prevents loops.** The rules are skipped on the backend host itself, so if the frontend ever answers on the host the variables name (during the cutover window, say), `/wp-admin` does not redirect to itself.
+- **They are not cached by the CDN.** The year-long `Surrogate-Control` rule in `next.config.ts` is not applied to redirect responses, so a stale backend host is not served after a change.
+- `/login`, `/admin` and `/dashboard` would shadow a WordPress page with the same slug. None exists today.
 
 ---
 
@@ -187,4 +204,4 @@ If using a Pantheon platform domain (`*.pantheonsite.io`), skip steps 15–17.
 
 ---
 
-*Last updated: 2026-04-03*
+*Last updated: 2026-12-14*
