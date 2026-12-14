@@ -106,6 +106,7 @@ Everything that talks to the backend takes its origin and paths from `src/lib/wo
 - `app/api/comments`, `app/api/contact`, `app/api/oembed` — server-side calls to WordPress
 - `src/lib/url-transform.ts` — menu URL hostname check
 - `src/components/PostContent.tsx` — `rewriteInternalLinks` regexes
+- `src/lib/wordpress/client.ts` — `fetchMenuItems` resolves menu URLs (see below)
 - `next.config.ts` — `redirects()` target for WordPress login/admin paths (see below)
 
 These fall back to `app.jazzsequence.com` when the variable is absent.
@@ -125,6 +126,23 @@ Things a migrator needs to know:
 - **A host guard prevents loops.** The rules are skipped on the backend host itself, so if the frontend ever answers on the host the variable names (during the cutover window, say), `/wp-admin` does not redirect to itself.
 - **They are not cached by the CDN.** The year-long `Surrogate-Control` rule in `next.config.ts` is not applied to redirect responses, so a stale backend host is not served after a change.
 - `/login`, `/admin` and `/dashboard` would shadow a WordPress page with the same slug. None exists today.
+
+### Links on the public host
+
+WordPress keeps writing links, menu items and stored image URLs with the public host (`WP_HOME`, `jazzsequence.com`) after the backend moves to another host. A link on either host therefore belongs to this site. `WORDPRESS_LINK_HOSTNAMES` in `config.ts` is the de-duplicated pair of the backend host and `PUBLIC_SITE_HOSTNAME`, and both the menu transform and `PostContent`'s link rewriting match against it. The public host is the site's identity, not the backend, so it is a constant and not read from the environment.
+
+### Menu URLs
+
+`Navigation` is a client component, and environment variables without the `NEXT_PUBLIC_` prefix are not in the browser bundle, so it cannot know the backend host. `fetchMenuItems` therefore resolves each item's URL on the server and returns already-resolved paths. The transform inside `Navigation` is only a fallback for a URL that arrives unresolved.
+
+### `/wp-content`
+
+`/wp-content/:path*` is proxied to `WORDPRESS_BASE_URL/wp-content/:path*` by a rewrite in `next.config.ts`, so uploads and other files that content still links to on the public host resolve. A rewrite proxies, so the browser's URL does not change.
+
+- **Same loop guard as the redirects.** The rule is skipped on the backend host itself.
+- **Not given the page TTL.** `/wp-content` is excluded from the year-long `Surrogate-Control` rule, which is meant for rendered pages.
+- **It proxies the whole directory**, not just `uploads`, so plugin and theme files under `/wp-content` are reachable on the public host as well.
+- **Like the other values, the target is fixed at build time.**
 
 ---
 
