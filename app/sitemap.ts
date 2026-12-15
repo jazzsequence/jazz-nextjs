@@ -1,10 +1,9 @@
 import { MetadataRoute } from 'next'
 import { fetchPostsWithPagination } from '@/lib/wordpress/client'
 import type { WPPost } from '@/lib/wordpress/types'
+import { PUBLIC_SITE_ORIGIN as BASE_URL } from '@/lib/wordpress/config'
 
 export const revalidate = 3600
-
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://jazzsequence.com'
 
 const STATIC_ROUTES: MetadataRoute.Sitemap = [
   { url: `${BASE_URL}/`, changeFrequency: 'daily', priority: 1 },

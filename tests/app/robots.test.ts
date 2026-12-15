@@ -1,7 +1,13 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import robots from '@/app/robots'
 
 describe('robots', () => {
+  // In afterEach, not at the end of a test body: a failed assertion would skip the latter and
+  // leave the stubbed variable in place for the rest of the file.
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('should return rules allowing all user agents', () => {
     const result = robots()
     expect(result.rules).toMatchObject({
@@ -21,14 +27,11 @@ describe('robots', () => {
     expect(result.sitemap).toBe('https://jazzsequence.com/sitemap.xml')
   })
 
-  it('should use NEXT_PUBLIC_SITE_URL env var for sitemap URL when set', () => {
-    const original = process.env.NEXT_PUBLIC_SITE_URL
-    process.env.NEXT_PUBLIC_SITE_URL = 'https://example.com'
-    // Re-import to pick up env var (module is cached, so we test the default inline)
-    const result = robots()
-    // The module uses env at call time via the constant — reset and verify default
-    process.env.NEXT_PUBLIC_SITE_URL = original
-    // sitemap should be a string ending in /sitemap.xml
-    expect(result.sitemap).toMatch(/\/sitemap\.xml$/)
+  it('names the public site in the sitemap URL whatever NEXT_PUBLIC_SITE_URL says', async () => {
+    // Pantheon has this set to the pre-migration host; robots.txt must not follow it.
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://next.jazzsequence.com')
+    vi.resetModules()
+    const { default: freshRobots } = await import('@/app/robots')
+    expect(freshRobots().sitemap).toBe('https://jazzsequence.com/sitemap.xml')
   })
 })

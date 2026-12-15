@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 
 // Mock fetchSiteInfo before importing layout
 vi.mock('@/lib/wordpress/site-info', () => ({
@@ -29,14 +29,11 @@ import path from 'path'
 import { generateMetadata } from '@/app/layout'
 
 describe('generateMetadata', () => {
-  it('should include metadataBase with NEXT_PUBLIC_SITE_URL', async () => {
+  it('should include metadataBase on the public site', async () => {
     const metadata = await generateMetadata()
 
     expect(metadata.metadataBase).toBeInstanceOf(URL)
-    // metadataBase uses METADATA_BASE (next.jazzsequence.com fallback) so
-    // file-based og:image resolves to the correct host during pre-migration period
-    expect(metadata.metadataBase).toBeInstanceOf(URL)
-    expect(metadata.metadataBase?.href).toContain('jazzsequence')
+    expect(metadata.metadataBase?.href).toBe('https://jazzsequence.com/')
   })
 
   it('should include openGraph with type website and siteName', async () => {
@@ -72,10 +69,8 @@ describe('generateMetadata', () => {
     const og = metadata.openGraph as { images?: Array<{ url: string }> }
     expect(og?.images).toBeDefined()
     expect(og?.images?.[0].url).toContain('/opengraph-image')
-    // Must be an absolute URL — relative URLs resolve against metadataBase
-    // which may point to jazzsequence.com (the WordPress site), not this app
-    expect(og?.images?.[0].url).toMatch(/^https?:\/\//)
-    expect(og?.images?.[0].url).not.toBe('https://jazzsequence.com/opengraph-image')
+    // Absolute, so a crawler never has to resolve it against anything.
+    expect(og?.images?.[0].url).toBe('https://jazzsequence.com/opengraph-image')
   })
 
   it('should return fallback metadataBase when fetchSiteInfo throws', async () => {
@@ -84,7 +79,39 @@ describe('generateMetadata', () => {
 
     const metadata = await generateMetadata()
 
-    expect(metadata.metadataBase).toBeInstanceOf(URL)
+    expect(metadata.metadataBase?.href).toBe('https://jazzsequence.com/')
+  })
+})
+
+// Pantheon has NEXT_PUBLIC_SITE_URL set to the pre-migration host (next.jazzsequence.com). The
+// public site's address is a fact about the site, not a setting, so none of what the layout
+// publishes about it may follow that variable.
+describe('the public site address in the layout', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  const loadLayout = async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://next.jazzsequence.com')
+    vi.resetModules()
+    return import('@/app/layout')
+  }
+
+  it('ignores NEXT_PUBLIC_SITE_URL for metadataBase and the OG card', async () => {
+    const { generateMetadata: fresh } = await loadLayout()
+    const metadata = await fresh()
+    const og = metadata.openGraph as { images?: Array<{ url: string }> }
+
+    expect(metadata.metadataBase?.href).toBe('https://jazzsequence.com/')
+    expect(og?.images?.[0].url).toBe('https://jazzsequence.com/opengraph-image')
+  })
+
+  it('ignores NEXT_PUBLIC_SITE_URL for the structured data', async () => {
+    const { default: RootLayout } = await loadLayout()
+    const tree = JSON.stringify(await RootLayout({ children: null }))
+
+    expect(tree).toContain('https://jazzsequence.com')
+    expect(tree).not.toContain('next.jazzsequence.com')
   })
 })
 

@@ -1,13 +1,9 @@
+import { PUBLIC_SITE_ORIGIN } from '@/lib/wordpress/config'
+
 /**
  * Absolute URL for the site-wide OG card image fallback.
  *
- * Must be absolute because metadataBase points to jazzsequence.com (the
- * WordPress site) during the pre-migration period — relative paths like
- * `/opengraph-image` would resolve to the wrong domain and return 404 to
- * social crawlers. Once NEXT_PUBLIC_SITE_URL is set (post-migration or via
- * Pantheon Secrets), it drives the base; until then, next.jazzsequence.com
- * is the correct host for the Next.js app.
+ * Absolute so a social crawler never has to resolve it against anything. It is on the public
+ * site, which serves this app's /opengraph-image route.
  */
-export const OG_IMAGE_URL = `${
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://next.jazzsequence.com'
-}/opengraph-image`
+export const OG_IMAGE_URL = `${PUBLIC_SITE_ORIGIN}/opengraph-image`
