@@ -9,7 +9,8 @@
  * Remote servers sign what they send, and the signature covers the `Host` they addressed.
  * ActivityPub 9.x verifies against the host it was made out to, and when a proxy rewrites `Host`
  * it reads the original from `X-Original-Host` (accepting it only if it is a host the site
- * answers on, which `home` already is). So the visitor's Host goes there.
+ * answers on, which `home` already is). So the visitor's Host goes there, and a POST body is
+ * forwarded byte for byte, because the signature digest covers it.
  *
  * Like the uploads proxy this is a handler, not a rewrite, and builds the upstream request from
  * an allowlist (see backend-proxy.ts). Only this federation surface is reachable: the rest of
@@ -65,6 +66,9 @@ const RESPONSE_HEADERS = [
   'access-control-allow-headers',
   'access-control-expose-headers',
 ]
+
+/** Activities are small. Anything bigger is not one, and is not worth buffering. */
+const MAX_BODY_BYTES = 1024 * 1024
 
 export interface ActivityPubProxyOptions {
   /** Backend origin. Defaults to WORDPRESS_BASE_URL. */
@@ -129,6 +133,34 @@ function backendPath(target: ActivityPubTarget, request: Request): string | null
   }
 }
 
+/**
+ * The body of a POST, or null when it is over the limit. Counted as it arrives, so a body that
+ * does not declare its length cannot be buffered whole before being refused.
+ */
+async function readCapped(request: Request): Promise<Uint8Array | null> {
+  if (!request.body) return new Uint8Array(0)
+  const reader = request.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > MAX_BODY_BYTES) {
+      await reader.cancel()
+      return null
+    }
+    chunks.push(value)
+  }
+  const body = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
+}
+
 export async function proxyActivityPub(
   request: Request,
   target: ActivityPubTarget,
@@ -141,8 +173,8 @@ export async function proxyActivityPub(
   // If this app is ever answering on the backend host itself, proxying would call itself.
   if (hostOf(request) === hostname) return refuse(404, 'Not found')
 
-  // Reads only.
-  const allowed = ['GET', 'HEAD']
+  // Only the REST inbox takes a POST. Everything else is a read.
+  const allowed = target.kind === 'rest' ? ['GET', 'HEAD', 'POST'] : ['GET', 'HEAD']
   if (!allowed.includes(request.method)) {
     const response = refuse(405, 'Method not allowed')
     response.headers.set('allow', allowed.join(', '))
@@ -158,9 +190,19 @@ export async function proxyActivityPub(
   const visitorHost = request.headers.get('host')
   if (visitorHost) headers.set('x-original-host', visitorHost)
 
+  let body: ArrayBuffer | undefined
+  if (request.method === 'POST') {
+    const declared = Number(request.headers.get('content-length'))
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return refuse(413, 'Payload too large')
+    const read = await readCapped(request)
+    if (read === null) return refuse(413, 'Payload too large')
+    if (read.byteLength > 0) body = read.buffer as ArrayBuffer
+  }
+
   const result = await fetchBackend(fetchImpl, `${origin}${path}`, {
     method: request.method,
     headers,
+    ...(body && { body }),
   })
   if ('failure' in result) return result.failure
 

@@ -156,7 +156,7 @@ describe('proxyActivityPub', () => {
       expect(fetchImpl).not.toHaveBeenCalled()
     })
 
-    it.each(['POST', 'PUT', 'DELETE', 'PATCH'])('answers 405 for %s', async (method) => {
+    it.each(['PUT', 'DELETE', 'PATCH'])('answers 405 for %s', async (method) => {
       const { response, fetchImpl } = await run({ kind: 'rest', segments: ['1.0', 'inbox'] }, { method })
       expect(response.status).toBe(405)
       expect(fetchImpl).not.toHaveBeenCalled()
@@ -167,7 +167,7 @@ describe('proxyActivityPub', () => {
       { kind: 'nodeinfo' },
       { kind: 'profile', name: 'jazzsequence' },
       { kind: 'author', id: '0' },
-    ])('answers 405 for a POST to $kind', async (target) => {
+    ])('answers 405 for a POST to $kind, which only the REST inbox takes', async (target) => {
       const { response, fetchImpl } = await run(target, { method: 'POST', body: '{}' })
       expect(response.status).toBe(405)
       expect(fetchImpl).not.toHaveBeenCalled()
@@ -243,6 +243,58 @@ describe('proxyActivityPub', () => {
         fetchImpl: fetchImpl as unknown as typeof fetch,
       })
       expect(new Headers((fetchImpl.mock.calls[0][1] as RequestInit).headers).has('x-original-host')).toBe(false)
+    })
+  })
+
+  describe('inbox POSTs', () => {
+    const inbox: ActivityPubTarget = { kind: 'rest', segments: ['1.0', 'actors', '0', 'inbox'] }
+
+    it('sends the body byte for byte, since the signature digest covers it', async () => {
+      // Not valid UTF-8 on purpose: a body decoded to text and re-encoded would change.
+      const bytes = new Uint8Array([0x7b, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x7d])
+      const { fetchImpl } = await run(inbox, { method: 'POST', body: bytes })
+
+      expect(upstreamInit(fetchImpl).method).toBe('POST')
+      const sent = new Uint8Array(upstreamInit(fetchImpl).body as ArrayBuffer)
+      expect([...sent]).toEqual([...bytes])
+    })
+
+    it('hands back the backend\'s answer, so a rejected signature reaches the sender', async () => {
+      const { response } = await run(inbox, {
+        method: 'POST',
+        body: '{}',
+        respond: () =>
+          new Response('{"code":"activitypub_signature_verification"}', {
+            status: 401,
+            headers: { 'content-type': 'application/problem+json' },
+          }),
+      })
+      expect(response.status).toBe(401)
+      expect(await response.text()).toContain('activitypub_signature_verification')
+    })
+
+    it('answers 413 when the declared size is over the limit, without reading it', async () => {
+      const { response, fetchImpl } = await run(inbox, {
+        method: 'POST',
+        body: '{}',
+        headers: { 'content-length': String(2 * 1024 * 1024) },
+      })
+      expect(response.status).toBe(413)
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('answers 413 when the body is over the limit whatever it declared', async () => {
+      const { response, fetchImpl } = await run(inbox, {
+        method: 'POST',
+        body: new Uint8Array(1024 * 1024 + 1),
+      })
+      expect(response.status).toBe(413)
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('does not send a body for a GET', async () => {
+      const { fetchImpl } = await run({ kind: 'rest', segments: ['1.0', 'actors', '0', 'outbox'] })
+      expect(upstreamInit(fetchImpl).body).toBeUndefined()
     })
   })
 
