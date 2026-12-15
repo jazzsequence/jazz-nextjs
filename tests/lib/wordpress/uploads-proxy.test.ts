@@ -77,6 +77,11 @@ describe('proxyUpload', () => {
       const { fetchImpl } = await run(['a.jpg'])
       expect(upstreamInit(fetchImpl).cache).toBe('no-store')
     })
+
+    it('does not follow backend redirects, so the backend cannot send a visitor elsewhere', async () => {
+      const { fetchImpl } = await run(['a.jpg'])
+      expect(upstreamInit(fetchImpl).redirect).toBe('manual')
+    })
   })
 
   describe('request headers sent upstream', () => {
@@ -106,7 +111,12 @@ describe('proxyUpload', () => {
         },
       })
       const sent = [...upstreamHeaders(fetchImpl).keys()].sort()
-      expect(sent).toEqual(['accept', 'if-modified-since', 'if-none-match', 'if-range', 'range'])
+      expect(sent).toEqual(['if-modified-since', 'if-none-match', 'if-range', 'range'])
+    })
+
+    it('does not forward Accept: the backend sends no Vary, so a negotiated variant could be cached for everyone', async () => {
+      const { fetchImpl } = await run(['a.jpg'], { headers: { accept: 'image/avif,image/webp,*/*' } })
+      expect(upstreamHeaders(fetchImpl).has('accept')).toBe(false)
     })
 
     it('passes the allowlisted values through unchanged', async () => {
@@ -172,6 +182,21 @@ describe('proxyUpload', () => {
       }
     })
 
+    it('marks the response nosniff, since uploads are user content served from the site origin', async () => {
+      const { response } = await run(['a.jpg'], {
+        fetch: makeFetch(upstream({ status: 200, headers: { 'content-type': 'image/jpeg' } })),
+      })
+      expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+    })
+
+    it.each([301, 302, 307, 308])('answers 502 for a %i from the backend and does not pass its Location on', async (status) => {
+      const { response } = await run(['a.jpg'], {
+        fetch: makeFetch(upstream({ status, body: null, headers: { location: 'https://evil.example/x.jpg' } })),
+      })
+      expect(response.status).toBe(502)
+      expect(response.headers.has('location')).toBe(false)
+    })
+
     it('does not leak cookies or backend internals', async () => {
       const { response } = await run(['a.jpg'], {
         fetch: makeFetch(
@@ -216,6 +241,7 @@ describe('proxyUpload', () => {
       ['embedded slash', ['2010/06', 'a.jpg']],
       ['backslash', ['2010', '..\\a.jpg']],
       ['null byte', ['a.jpg\0.php']],
+      ['lone surrogate (encodeURIComponent would throw)', ['\uD800.jpg']],
     ])('404s on %s', async (_name, segments) => {
       const { response, fetchImpl } = await run(segments as string[])
       expect(response.status).toBe(404)
@@ -226,6 +252,12 @@ describe('proxyUpload', () => {
   describe('loop guard', () => {
     it('404s when this app is answering on the backend host itself', async () => {
       const { response, fetchImpl } = await run(['a.jpg'], { headers: { host: HOSTNAME } })
+      expect(response.status).toBe(404)
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
+    it('ignores a trailing dot, which is the same DNS name', async () => {
+      const { response, fetchImpl } = await run(['a.jpg'], { headers: { host: 'app.jazzsequence.com.' } })
       expect(response.status).toBe(404)
       expect(fetchImpl).not.toHaveBeenCalled()
     })

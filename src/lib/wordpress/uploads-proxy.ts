@@ -16,8 +16,12 @@
 
 import { WORDPRESS_HOSTNAME, WORDPRESS_ORIGIN } from './config'
 
-/** Request headers that describe the representation wanted; nothing identifying the visitor. */
-const REQUEST_HEADERS = ['range', 'if-range', 'if-none-match', 'if-modified-since', 'accept']
+/**
+ * Request headers that say which part, or which version, of the file is wanted. Nothing
+ * identifying the visitor. Accept is left out on purpose: the backend sends no Vary, so a
+ * variant negotiated on it could be cached and served to everyone.
+ */
+const REQUEST_HEADERS = ['range', 'if-range', 'if-none-match', 'if-modified-since']
 
 /** Response headers worth keeping: the type, the validators and the backend's cache policy. */
 const RESPONSE_HEADERS = [
@@ -56,8 +60,9 @@ const refuse = (status: number, message: string) =>
 const isSafeSegment = (segment: string) =>
   segment !== '' && segment !== '.' && segment !== '..' && !/[/\\\0]/.test(segment)
 
+/** Lowercased host without a port or trailing dot (`a.example.` is the same DNS name). */
 const hostOf = (request: Request) =>
-  (request.headers.get('host') ?? '').toLowerCase().replace(/:\d+$/, '')
+  (request.headers.get('host') ?? '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
 
 export async function proxyUpload(
   request: Request,
@@ -75,7 +80,13 @@ export async function proxyUpload(
 
   // The query string is dropped: uploads are addressed by path, and forwarding it would let a
   // visitor vary the backend request (and any cache key) at will.
-  const upstreamUrl = `${origin}/wp-content/uploads/${segments.map(encodeURIComponent).join('/')}`
+  let upstreamUrl: string
+  try {
+    upstreamUrl = `${origin}/wp-content/uploads/${segments.map(encodeURIComponent).join('/')}`
+  } catch {
+    // encodeURIComponent throws on a lone surrogate; no such file can exist.
+    return refuse(404, 'Not found')
+  }
 
   const headers = new Headers()
   for (const name of REQUEST_HEADERS) {
@@ -92,6 +103,9 @@ export async function proxyUpload(
       method: request.method === 'HEAD' ? 'HEAD' : 'GET',
       headers,
       cache: 'no-store',
+      // Redirects are not followed: the backend serves these files directly, so a redirect is
+      // not something to act on, and following one could serve content from another host.
+      redirect: 'manual',
       signal: controller.signal,
     })
   } catch (error) {
@@ -100,6 +114,10 @@ export async function proxyUpload(
       : refuse(502, 'Bad gateway')
   } finally {
     clearTimeout(timer)
+  }
+
+  if (upstream.status >= 300 && upstream.status < 400 && upstream.status !== 304) {
+    return refuse(502, 'Bad gateway')
   }
 
   const out = new Headers()
@@ -114,6 +132,10 @@ export async function proxyUpload(
     out.delete('content-length')
     out.delete('content-encoding')
   }
+
+  // Uploads are user content served from the site's own origin: do not let a browser guess a
+  // different type than the one the backend declared.
+  out.set('x-content-type-options', 'nosniff')
 
   const bodyless = request.method === 'HEAD' || NO_BODY_STATUSES.has(upstream.status)
   return new Response(bodyless ? null : upstream.body, { status: upstream.status, headers: out })
