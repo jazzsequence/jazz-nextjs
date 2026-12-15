@@ -51,13 +51,13 @@ These are **already configurable** — no code changes needed:
 
 | Variable | Default | Controls |
 |---|---|---|
-| `WORDPRESS_BASE_URL` | `https://jazzsequence.com` | The WordPress backend: every REST call (core, Games Collector, Accelerate, contact), backend-link rewriting, and the login/admin redirects |
+| `WORDPRESS_BASE_URL` | `https://app.jazzsequence.com` | The WordPress backend: every REST call (core, Games Collector, Accelerate, contact), backend-link rewriting, and the login/admin redirects |
 | `REVALIDATE_SECRET` | — | On-demand ISR revalidation endpoint |
 | `SLACK_WEBHOOK_URL` | — | Deployment Slack notifications |
 
 Set `WORDPRESS_BASE_URL=<backend-host>` to point the frontend at the new backend. This is the primary migration lever, and the only one: the REST paths (`/wp-json/wp/v2`, `/wp-json/gc/v1`, …) are fixed in `src/lib/wordpress/config.ts`, so no variable spells them out.
 
-The older `WORDPRESS_API_URL` is still honoured when `WORDPRESS_BASE_URL` is unset (reduced to its origin). `GC_API_URL` is no longer read.
+The older `WORDPRESS_API_URL` and `GC_API_URL` are no longer read.
 
 ---
 
@@ -106,9 +106,10 @@ Everything that talks to the backend takes its origin and paths from `src/lib/wo
 - `app/api/comments`, `app/api/contact`, `app/api/oembed` — server-side calls to WordPress
 - `src/lib/url-transform.ts` — menu URL hostname check
 - `src/components/PostContent.tsx` — `rewriteInternalLinks` regexes
+- `src/lib/wordpress/client.ts` — `fetchMenuItems` resolves menu URLs (see below)
 - `next.config.ts` — `redirects()` target for WordPress login/admin paths (see below)
 
-These fall back to `jazzsequence.com` when the variable is absent.
+These fall back to `app.jazzsequence.com` when the variable is absent.
 
 ### WordPress login/admin redirects
 
@@ -120,11 +121,28 @@ Requests to WordPress login and admin paths are redirected to the backend, so th
 
 Things a migrator needs to know:
 
-- **The target is fixed at build time.** It comes from `WORDPRESS_BASE_URL`, falling back to the origin of the legacy `WORDPRESS_API_URL`, then `https://jazzsequence.com`. Changing the variable needs a rebuild and deploy before the redirect follows.
+- **The target is fixed at build time.** It comes from `WORDPRESS_BASE_URL`, falling back to `https://app.jazzsequence.com`. Changing the variable needs a rebuild and deploy before the redirect follows.
 - **They are 307s, not 308s**, so a browser never caches a redirect to a backend host that may move. Query strings (`redirect_to`, `action`, …) pass through.
 - **A host guard prevents loops.** The rules are skipped on the backend host itself, so if the frontend ever answers on the host the variable names (during the cutover window, say), `/wp-admin` does not redirect to itself.
 - **They are not cached by the CDN.** The year-long `Surrogate-Control` rule in `next.config.ts` is not applied to redirect responses, so a stale backend host is not served after a change.
 - `/login`, `/admin` and `/dashboard` would shadow a WordPress page with the same slug. None exists today.
+
+### Links on the public host
+
+WordPress keeps writing links, menu items and stored image URLs with the public host (`WP_HOME`, `jazzsequence.com`) after the backend moves to another host. A link on either host therefore belongs to this site. `WORDPRESS_LINK_HOSTNAMES` in `config.ts` is the de-duplicated pair of the backend host and `PUBLIC_SITE_HOSTNAME`, and both the menu transform and `PostContent`'s link rewriting match against it. The public host is the site's identity, not the backend, so it is a constant and not read from the environment.
+
+### Menu URLs
+
+`Navigation` is a client component, and environment variables without the `NEXT_PUBLIC_` prefix are not in the browser bundle, so it cannot know the backend host. `fetchMenuItems` therefore resolves each item's URL on the server and returns already-resolved paths. The transform inside `Navigation` is only a fallback for a URL that arrives unresolved.
+
+### `/wp-content`
+
+`/wp-content/:path*` is proxied to `WORDPRESS_BASE_URL/wp-content/:path*` by a rewrite in `next.config.ts`, so uploads and other files that content still links to on the public host resolve. A rewrite proxies, so the browser's URL does not change.
+
+- **Same loop guard as the redirects.** The rule is skipped on the backend host itself.
+- **Not given the page TTL.** `/wp-content` is excluded from the year-long `Surrogate-Control` rule, which is meant for rendered pages.
+- **It proxies the whole directory**, not just `uploads`, so plugin and theme files under `/wp-content` are reachable on the public host as well.
+- **Like the other values, the target is fixed at build time.**
 
 ---
 
@@ -141,10 +159,10 @@ How the value is read:
 
 - **No scheme means https.** Give an explicit scheme only to override it, e.g. `http://localhost:8080` for a local WordPress.
 - **Only the origin is kept.** A path, query string or trailing slash is dropped, so `https://app.jazzsequence.com/wp-json/` and `app.jazzsequence.com` mean the same thing.
-- **A malformed value fails the build.** It does not fall back to `jazzsequence.com`: that would quietly send traffic and the login redirects to a backend nobody configured. The error names the variable.
+- **A malformed value fails the build.** It does not fall back to the default: that would quietly send traffic and the login redirects to a backend nobody configured. The error names the variable.
 - **It is read at build time.** Changing it needs a rebuild and deploy.
 
-`WORDPRESS_BASE_URL` is the single source of truth. The older `WORDPRESS_API_URL` is only a fallback and `GC_API_URL` is ignored.
+`WORDPRESS_BASE_URL` is the single source of truth. The older `WORDPRESS_API_URL` and `GC_API_URL` are ignored.
 
 ---
 

@@ -21,7 +21,6 @@ beforeEach(() => {
   // Empty string, not undefined: stubEnv('X', '') is falsy to `||`, so a developer's shell
   // cannot leak a legacy variable into the test.
   vi.stubEnv('WORDPRESS_BASE_URL', BASE)
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.stubEnv('GC_API_URL', '')
   vi.resetModules()
 })

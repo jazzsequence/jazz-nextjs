@@ -15,7 +15,6 @@ vi.mock('@/components/SocialScriptLoader', () => ({ default: () => null }))
 
 beforeEach(() => {
   vi.stubEnv('WORDPRESS_BASE_URL', 'app.example.com')
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.resetModules()
 })
 
@@ -29,9 +28,15 @@ describe('transformMenuUrl follows WORDPRESS_BASE_URL', () => {
     expect(transformMenuUrl('https://app.example.com/music/')).toBe('/music/')
   })
 
-  it('leaves the default host alone once the backend is somewhere else', async () => {
+  // WordPress keeps writing links with the public site host (WP_HOME) after the backend moves.
+  it('still turns a public site URL into a local path once the backend is somewhere else', async () => {
     const { transformMenuUrl } = await import('@/lib/url-transform')
-    expect(transformMenuUrl('https://jazzsequence.com/music/')).toBe('https://jazzsequence.com/music/')
+    expect(transformMenuUrl('https://jazzsequence.com/music/')).toBe('/music/')
+  })
+
+  it('leaves other hosts alone', async () => {
+    const { transformMenuUrl } = await import('@/lib/url-transform')
+    expect(transformMenuUrl('https://github.com/jazzsequence')).toBe('https://github.com/jazzsequence')
   })
 })
 
@@ -66,9 +71,14 @@ describe('PostContent link rewriting follows WORDPRESS_BASE_URL', () => {
     )
   })
 
-  it('does not rewrite links to the default host once the backend is somewhere else', async () => {
+  it('still rewrites public site links once the backend is somewhere else', async () => {
     // Inline in a sentence: a paragraph holding only a link is turned into an embed card.
     const { container } = await renderContent('<p>See <a href="https://jazzsequence.com/some-post/">this post</a> too.</p>')
-    expect(container.querySelector('a[href="https://jazzsequence.com/some-post/"]')).not.toBeNull()
+    expect(container.querySelector('a[href="/some-post/"]')).not.toBeNull()
+  })
+
+  it('does not rewrite links to other hosts', async () => {
+    const { container } = await renderContent('<p>See <a href="https://example.org/some-post/">this post</a> too.</p>')
+    expect(container.querySelector('a[href="https://example.org/some-post/"]')).not.toBeNull()
   })
 })

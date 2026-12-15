@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../mocks/server'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 import {
   fetchMediaTypes,
   fetchPostsWithPagination,
@@ -8,7 +9,7 @@ import {
 } from '@/lib/wordpress/client'
 import type { WPMedia } from '@/lib/wordpress/types'
 
-const API_URL = 'https://jazzsequence.com/wp-json/wp/v2'
+const API_URL = WP_REST_URL
 
 const mockMediaTypes = [
   {

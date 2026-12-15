@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { server } from '../../mocks/server';
+import { WP_REST_URL } from '@/lib/wordpress/config';
 import { fetchMenus, fetchMenuItems } from '@/lib/wordpress/client';
 import type { WPMenu, WPMenuItem } from '@/lib/wordpress/types';
 
 describe('WordPress Menu API', () => {
-  const API_BASE = 'https://jazzsequence.com/wp-json/wp/v2';
+  const API_BASE = WP_REST_URL;
 
   beforeEach(() => {
     vi.clearAllMocks();

@@ -5,6 +5,7 @@
 
 import type { z } from 'zod'
 import { WP_REST_URL, GC_REST_URL } from './config'
+import { transformMenuUrl } from '../url-transform'
 import {
   WPPostSchema,
   WPPostsSchema,
@@ -876,12 +877,16 @@ export async function fetchMenuItems(
   const cacheOptions = buildISROptions(isrOptions)
 
   try {
-    return await fetchAndValidate(url, WPMenuItemsSchema, {
+    const items = await fetchAndValidate(url, WPMenuItemsSchema, {
       ...cacheOptions,
       headers: {
         ...getAuthHeaders(),
       },
     })
+    // Resolve which links are local here, on the server. Navigation is a client component and
+    // WORDPRESS_BASE_URL is not visible in the browser bundle, so doing it there could pick a
+    // different backend host than the server render did.
+    return items.map((item) => ({ ...item, url: transformMenuUrl(item.url) }))
   } catch (error) {
     // Re-throw validation errors as-is
     if (error instanceof WPValidationError) {

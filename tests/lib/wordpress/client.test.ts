@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '../../mocks/server'
+import { WP_REST_URL } from '@/lib/wordpress/config'
 import {
   fetchPost,
   fetchPosts,
@@ -19,7 +20,7 @@ import type {
   WPAddress
 } from '../../../src/lib/wordpress/types'
 
-const API_URL = 'https://jazzsequence.com/wp-json/wp/v2'
+const API_URL = WP_REST_URL
 
 describe('WordPress API Client', () => {
   describe('fetchPosts', () => {

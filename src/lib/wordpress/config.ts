@@ -11,7 +11,12 @@
  * so it uses a relative path and must not use the `@/` alias or import anything else.
  */
 
-const DEFAULT_ORIGIN = 'https://jazzsequence.com'
+/**
+ * The WordPress backend, which is not the public site. jazzsequence.com is served by this
+ * Next.js app, so pointing the default at it would make the app request itself. The public
+ * host is PUBLIC_SITE_HOSTNAME below.
+ */
+const DEFAULT_ORIGIN = 'https://app.jazzsequence.com'
 
 const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i
 
@@ -40,8 +45,9 @@ function toOrigin(raw: string, source: string): string {
 }
 
 /**
- * Resolve the backend origin: WORDPRESS_BASE_URL, else the origin of the legacy
- * WORDPRESS_API_URL (so an existing deployment keeps working), else the default.
+ * Resolve the backend origin: WORDPRESS_BASE_URL, else the default. The older
+ * WORDPRESS_API_URL is not read: it was never set in a deployment, and honouring a stale copy
+ * in someone's shell or `.env.local` would silently override the configured backend.
  *
  * A malformed value throws. Falling back to the default would send production traffic and
  * redirects to a different backend than the one that was configured, and nobody would notice.
@@ -52,14 +58,23 @@ export function resolveWordPressOrigin(
   const base = env.WORDPRESS_BASE_URL?.trim()
   if (base) return toOrigin(base, 'WORDPRESS_BASE_URL')
 
-  const legacyApi = env.WORDPRESS_API_URL?.trim()
-  if (legacyApi) return toOrigin(legacyApi, 'WORDPRESS_API_URL')
-
   return DEFAULT_ORIGIN
 }
 
 export const WORDPRESS_ORIGIN = resolveWordPressOrigin()
 export const WORDPRESS_HOSTNAME = new URL(WORDPRESS_ORIGIN).hostname
+
+/**
+ * The public site's own host. WordPress keeps writing links, menu items and stored image URLs
+ * with it (WP_HOME) after the backend moves to another host, so a link on it still belongs to
+ * this site. It is the public identity, not the backend, so it is not read from the env.
+ */
+export const PUBLIC_SITE_HOSTNAME = 'jazzsequence.com'
+
+/** Every host WordPress may write an internal link with: the backend and the public site. */
+export const WORDPRESS_LINK_HOSTNAMES: string[] = Array.from(
+  new Set([WORDPRESS_HOSTNAME, PUBLIC_SITE_HOSTNAME]),
+)
 
 export const WP_JSON_ROOT_URL = `${WORDPRESS_ORIGIN}/wp-json`
 export const WP_REST_URL = `${WP_JSON_ROOT_URL}/wp/v2`

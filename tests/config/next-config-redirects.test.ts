@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 /**
  * WordPress login/admin paths must never be served by this app — they belong to the
  * WordPress backend. next.config.ts redirects them there, deriving the backend origin from
- * WORDPRESS_BASE_URL / WORDPRESS_API_URL (the same single-source-of-truth the rest of the app
+ * WORDPRESS_BASE_URL (the same single-source-of-truth the rest of the app
  * uses), so the migration to app.jazzsequence.com is an env-var change, not a code change.
  *
  * The origin is read when next.config.ts is evaluated, so each test stubs the env and
@@ -17,11 +17,10 @@ type Redirect = {
   missing?: Array<{ type: string; value?: string }>
 }
 
-async function loadRedirects(env: { base?: string; api?: string } = {}): Promise<Redirect[]> {
+async function loadRedirects(env: { base?: string } = {}): Promise<Redirect[]> {
   // Empty string, not undefined: stubEnv('X', '') is falsy to `||` and cannot be overridden by
   // a developer's shell, so the "no env var set" case is deterministic.
   vi.stubEnv('WORDPRESS_BASE_URL', env.base ?? '')
-  vi.stubEnv('WORDPRESS_API_URL', env.api ?? '')
   vi.resetModules()
   const { default: nextConfig } = await import('../../next.config')
   return (await nextConfig.redirects!()) as Redirect[]
@@ -65,21 +64,8 @@ describe('next.config.ts redirects()', () => {
   })
 
   describe('where they are redirected to', () => {
-    it('defaults to jazzsequence.com when no backend env var is set', async () => {
+    it('defaults to the backend, app.jazzsequence.com, when no backend env var is set', async () => {
       const rules = await loadRedirects()
-      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://jazzsequence.com/wp-login.php')
-    })
-
-    it('derives the origin from WORDPRESS_API_URL, ignoring its /wp-json/wp/v2 path', async () => {
-      const rules = await loadRedirects({ api: 'https://app.jazzsequence.com/wp-json/wp/v2' })
-      expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://app.jazzsequence.com/wp-login.php')
-    })
-
-    it('prefers WORDPRESS_BASE_URL over WORDPRESS_API_URL', async () => {
-      const rules = await loadRedirects({
-        base: 'https://app.jazzsequence.com/',
-        api: 'https://elsewhere.example/wp-json/wp/v2',
-      })
       expect(bySource(rules, '/wp-login.php')?.destination).toBe('https://app.jazzsequence.com/wp-login.php')
     })
 

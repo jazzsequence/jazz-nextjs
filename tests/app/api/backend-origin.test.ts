@@ -17,10 +17,7 @@ let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
   fetchMock = vi.fn(async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }))
   vi.stubGlobal('fetch', fetchMock)
-  // Empty string, not undefined: stubEnv('X', '') is falsy to `||`/`??`-style checks in a way
-  // a developer's shell cannot override, so a legacy variable cannot leak into the test.
   vi.stubEnv('WORDPRESS_BASE_URL', 'app.example.com')
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.stubEnv('WORDPRESS_USERNAME', 'test-user')
   vi.stubEnv('WORDPRESS_APP_PASSWORD', 'test-password')
   vi.resetModules()

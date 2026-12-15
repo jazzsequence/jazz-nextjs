@@ -18,10 +18,7 @@ type RemotePattern = {
 }
 
 async function loadPatterns(base: string): Promise<RemotePattern[]> {
-  // Empty string, not undefined: it is falsy to `||` and cannot be overridden by a developer's
-  // shell, so the "no env var set" case is deterministic.
   vi.stubEnv('WORDPRESS_BASE_URL', base)
-  vi.stubEnv('WORDPRESS_API_URL', '')
   vi.resetModules()
   const { default: nextConfig } = await import('../../next.config')
   return (nextConfig.images?.remotePatterns ?? []) as RemotePattern[]
