@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# commit-msg — mechanically enforce the commit message rules the reviewer checklist names.
+#
+# Runs after the message exists, so it checks the message that will actually be committed, and
+# unlike a checklist item it cannot be skipped or faked by a reviewer's discretion:
+#   - subject at most 72 characters        (checklist item 15)
+#   - a Co-Authored-By: Claude trailer     (checklist item 17)
+#   - a Conventional Commits subject       (the format half of item 18; whether the subject is
+#                                           clear and descriptive stays a reviewer judgement)
+#
+# Not covered: item 19 (no amended commits). Detecting an amend means inspecting the parent
+# process's arguments, which is fragile, so it stays a reviewer check rather than pretending to
+# be enforced here.
+#
+# Exemptions:
+#   - USER_COMMIT=1: the human's own commits, as in pre-commit. A human commit carries no Claude
+#     trailer, so requiring one would be wrong.
+#   - Merge commits, recognised by MERGE_HEAD, the same way the size cap recognises them. Revert
+#     commits need no rule: git never runs commit-msg for `git revert` (measured). There is
+#     deliberately no exemption by subject, which anyone could use by naming a commit "Revert".
+#
+# Installed by .githooks/install.sh, which copies it into .git/hooks/.
+
+MSG_FILE="$1"
+
+if [ "$USER_COMMIT" = "1" ]; then
+  exit 0
+fi
+
+MERGE_HEAD_PATH=$(git rev-parse --git-path MERGE_HEAD 2>/dev/null)
+if [ -n "$MERGE_HEAD_PATH" ] && [ -f "$MERGE_HEAD_PATH" ]; then
+  exit 0
+fi
+
+# Comment lines are the editor's, not part of the message.
+MESSAGE=$(grep -v '^#' "$MSG_FILE")
+SUBJECT=$(printf '%s\n' "$MESSAGE" | sed -n '1p')
+
+# Characters, not bytes, and independent of the machine's locale: drop UTF-8 continuation bytes
+# (0x80-0xBF) and count what is left, so an em dash counts once.
+SUBJECT_LENGTH=$(printf '%s' "$SUBJECT" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
+
+TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+CONVENTIONAL="^(${TYPES})(\\([^()[:space:]]+\\))?!?: [^[:space:]].*\$"
+TRAILER='^Co-Authored-By: Claude( [^<]+)? <noreply@anthropic\.com>$'
+
+PROBLEMS=()
+
+if [ "$SUBJECT_LENGTH" -gt 72 ]; then
+  PROBLEMS+=("The subject is $SUBJECT_LENGTH characters; the limit is 72 (GitHub truncates beyond it).")
+fi
+
+if ! [[ "$SUBJECT" =~ $CONVENTIONAL ]]; then
+  PROBLEMS+=("The subject is not a Conventional Commits subject: type(scope)?: description, where type is one of: ${TYPES//|/, }.")
+fi
+
+if ! printf '%s\n' "$MESSAGE" | grep -qE "$TRAILER"; then
+  PROBLEMS+=("The Co-Authored-By trailer is missing. Add a line like: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (the model name is optional).")
+fi
+
+if [ "${#PROBLEMS[@]}" -gt 0 ]; then
+  echo "" >&2
+  echo "❌ BLOCKED: commit message rejected by .githooks/commit-msg" >&2
+  for PROBLEM in "${PROBLEMS[@]}"; do
+    echo "   - $PROBLEM" >&2
+  done
+  echo "" >&2
+  echo "   Subject was: $SUBJECT" >&2
+  exit 1
+fi
+
+exit 0
