@@ -14,6 +14,7 @@
  * Only /wp-content/uploads is served. Plugin and theme files are not media and are not exposed.
  */
 
+import { fetchBackend, hostOf, isSafeSegment, pickHeaders, refuse, relayResponse } from './backend-proxy'
 import { WORDPRESS_HOSTNAME, WORDPRESS_ORIGIN } from './config'
 
 /**
@@ -36,12 +37,6 @@ const RESPONSE_HEADERS = [
   'content-disposition',
 ]
 
-/** Statuses a Response may not carry a body with. */
-const NO_BODY_STATUSES = new Set([101, 204, 205, 304])
-
-/** Time allowed for the backend to start answering. Streaming the body is not bounded by it. */
-const UPSTREAM_TIMEOUT_MS = 15_000
-
 export interface UploadsProxyOptions {
   /** Backend origin. Defaults to WORDPRESS_BASE_URL. */
   origin?: string
@@ -49,20 +44,6 @@ export interface UploadsProxyOptions {
   hostname?: string
   fetchImpl?: typeof fetch
 }
-
-const refuse = (status: number, message: string) =>
-  new Response(message, {
-    status,
-    headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' },
-  })
-
-/** A segment is safe when it is a plain name: no traversal, no separators, no NUL. */
-const isSafeSegment = (segment: string) =>
-  segment !== '' && segment !== '.' && segment !== '..' && !/[/\\\0]/.test(segment)
-
-/** Lowercased host without a port or trailing dot (`a.example.` is the same DNS name). */
-const hostOf = (request: Request) =>
-  (request.headers.get('host') ?? '').toLowerCase().replace(/:\d+$/, '').replace(/\.$/, '')
 
 export async function proxyUpload(
   request: Request,
@@ -88,55 +69,20 @@ export async function proxyUpload(
     return refuse(404, 'Not found')
   }
 
-  const headers = new Headers()
-  for (const name of REQUEST_HEADERS) {
-    const value = request.headers.get(name)
-    if (value !== null) headers.set(name, value)
-  }
+  const result = await fetchBackend(fetchImpl, upstreamUrl, {
+    method: request.method === 'HEAD' ? 'HEAD' : 'GET',
+    headers: pickHeaders(request.headers, REQUEST_HEADERS),
+  })
+  if ('failure' in result) return result.failure
+  const { upstream } = result
 
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS)
-
-  let upstream: Response
-  try {
-    upstream = await fetchImpl(upstreamUrl, {
-      method: request.method === 'HEAD' ? 'HEAD' : 'GET',
-      headers,
-      cache: 'no-store',
-      // Redirects are not followed: the backend serves these files directly, so a redirect is
-      // not something to act on, and following one could serve content from another host.
-      redirect: 'manual',
-      signal: controller.signal,
-    })
-  } catch (error) {
-    return (error as { name?: string })?.name === 'AbortError'
-      ? refuse(504, 'Gateway timeout')
-      : refuse(502, 'Bad gateway')
-  } finally {
-    clearTimeout(timer)
-  }
-
-  if (upstream.status >= 300 && upstream.status < 400 && upstream.status !== 304) {
-    return refuse(502, 'Bad gateway')
-  }
-
-  const out = new Headers()
-  for (const name of RESPONSE_HEADERS) {
-    const value = upstream.headers.get(name)
-    if (value !== null) out.set(name, value)
-  }
-
-  // fetch() has already decoded a compressed body, so the upstream length and encoding no
-  // longer describe what is being sent.
-  if (upstream.headers.has('content-encoding')) {
-    out.delete('content-length')
-    out.delete('content-encoding')
-  }
+  const response = relayResponse(upstream, {
+    allow: RESPONSE_HEADERS,
+    bodyless: request.method === 'HEAD',
+  })
 
   // Uploads are user content served from the site's own origin: do not let a browser guess a
   // different type than the one the backend declared.
-  out.set('x-content-type-options', 'nosniff')
-
-  const bodyless = request.method === 'HEAD' || NO_BODY_STATUSES.has(upstream.status)
-  return new Response(bodyless ? null : upstream.body, { status: upstream.status, headers: out })
+  response.headers.set('x-content-type-options', 'nosniff')
+  return response
 }
