@@ -5,8 +5,11 @@
 # unlike a checklist item it cannot be skipped or faked by a reviewer's discretion:
 #   - subject at most 72 characters        (checklist item 15)
 #   - a Co-Authored-By: Claude trailer     (checklist item 17)
-#   - a Conventional Commits subject       (the format half of item 18; whether the subject is
-#                                           clear and descriptive stays a reviewer judgement)
+#   - a Conventional Commits subject       (the format half of item 18)
+#   - the message is the one the reviewer approved. The reviewer reads the proposed message
+#     (reviewer-commit-message) before it approves, judges whether it is clear and descriptive
+#     (the other half of item 18) and may correct it. Its approval flag carries the message's
+#     hash and pre-commit hands that hash on to this hook, which refuses any other message.
 #
 # Not covered: item 19 (no amended commits). Detecting an amend means inspecting the parent
 # process's arguments, which is fragile, so it stays a reviewer check rather than pretending to
@@ -27,9 +30,36 @@ if [ "$USER_COMMIT" = "1" ]; then
   exit 0
 fi
 
+REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+APPROVAL_LIB="$REPO_ROOT/.githooks/lib/approval.sh"
+
 MERGE_HEAD_PATH=$(git rev-parse --git-path MERGE_HEAD 2>/dev/null)
 if [ -n "$MERGE_HEAD_PATH" ] && [ -f "$MERGE_HEAD_PATH" ]; then
+  # A merge's message is git's own, so there is no reviewed message to compare. pre-commit still
+  # recorded a binding for it; spend it, or it would sit there for the next commit.
+  if [ -f "$APPROVAL_LIB" ]; then
+    # shellcheck source=lib/approval.sh
+    source "$APPROVAL_LIB"
+    reviewer_discard_message_binding
+  fi
   exit 0
+fi
+
+# Fail closed. Without the shared library there is no way to tell whether the message was
+# approved, and skipping the check would turn a broken install into a bypass.
+if [ ! -f "$APPROVAL_LIB" ]; then
+  echo "" >&2
+  echo "❌ BLOCKED: .githooks/lib/approval.sh is missing, so the approved message cannot be checked" >&2
+  echo "   Run ./.githooks/install.sh to repair the hook installation." >&2
+  exit 1
+fi
+# shellcheck source=lib/approval.sh
+source "$APPROVAL_LIB"
+
+REVIEWER_APPROVAL_TIMEOUT=300
+if [ -f "$REPO_ROOT/.reviewer-config.sh" ]; then
+  # shellcheck source=/dev/null
+  source "$REPO_ROOT/.reviewer-config.sh"
 fi
 
 # Comment lines are the editor's, not part of the message.
@@ -56,6 +86,11 @@ fi
 
 if ! printf '%s\n' "$MESSAGE" | grep -qE "$TRAILER"; then
   PROBLEMS+=("The Co-Authored-By trailer is missing. Add a line like: Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com> (the model name is optional).")
+fi
+
+# Always run, so the binding is spent and every problem is reported in one go.
+if ! reviewer_check_message_binding "$MSG_FILE" "$REVIEWER_APPROVAL_TIMEOUT"; then
+  PROBLEMS+=("$REVIEWER_BINDING_PROBLEM")
 fi
 
 if [ "${#PROBLEMS[@]}" -gt 0 ]; then

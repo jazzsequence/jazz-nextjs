@@ -67,6 +67,7 @@ secrets.json
 .git/hooks/pre-commit.bak
 
 reviewer-approved
+reviewer-commit-message
 .swarm/
 
 *storybook.log

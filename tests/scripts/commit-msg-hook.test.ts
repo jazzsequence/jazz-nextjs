@@ -14,6 +14,7 @@ import path from 'node:path'
  * against what git actually does rather than what we assume it does.
  */
 const HOOK = path.resolve(__dirname, '../../.githooks/commit-msg')
+const LIB = path.resolve(__dirname, '../../.githooks/lib/approval.sh')
 const TRAILER = 'Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>'
 
 let repo: string
@@ -40,16 +41,34 @@ const git = (args: string[], env: NodeJS.ProcessEnv = gitEnv()) =>
 const message = (subject: string, { body = '', trailer = TRAILER as string | null } = {}) =>
   [subject, body && `\n${body}`, trailer && `\n${trailer}`].filter(Boolean).join('\n') + '\n'
 
-/** Run the hook directly on a message file, as git does. */
+/**
+ * Run the hook directly on a message file, as git does.
+ *
+ * The hook also refuses any message other than the one the reviewer approved, which
+ * message-binding.test.ts covers. These tests are about the form of the message, so by default
+ * they record the approval pre-commit would have left for exactly this message.
+ */
 function runHook(text: string, env: NodeJS.ProcessEnv = gitEnv()) {
   const file = path.join(repo, 'MSG')
   writeFileSync(file, text)
+  const lib = (...args: string[]) =>
+    spawnSync('bash', [path.join(repo, '.githooks/lib/approval.sh'), ...args], {
+      cwd: repo,
+      env: gitEnv(),
+      encoding: 'utf8',
+    }).stdout.trim()
+  writeFileSync(
+    path.join(repo, '.git/reviewer-approved-message'),
+    [Math.floor(Date.now() / 1000), lib('fingerprint'), lib('message-hash', file)].join(' '),
+  )
   return spawnSync('bash', [HOOK, file], { cwd: repo, env, encoding: 'utf8' })
 }
 
 beforeEach(() => {
   repo = mkdtempSync(path.join(tmpdir(), 'commit-msg-hook-'))
   git(['init', '-q', '-b', 'main'])
+  mkdirSync(path.join(repo, '.githooks/lib'), { recursive: true })
+  copyFileSync(LIB, path.join(repo, '.githooks/lib/approval.sh'))
 })
 
 afterEach(() => {
