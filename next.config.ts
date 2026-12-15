@@ -64,7 +64,7 @@ const nextConfig: NextConfig = {
     return [
       // ── CDN cache TTL ───────────────────────────────────────────────────────
       {
-        // wp-content is excluded: it is proxied backend media (see rewrites()), not an HTML page,
+        // wp-content is excluded: it is proxied backend media (app/wp-content/uploads), not an HTML page,
         // so it keeps the backend's own cache headers instead of a one-year edge TTL.
         source: "/((?!api|_next|search|opengraph-image|wp-content).*)",
         headers: [
@@ -79,20 +79,6 @@ const nextConfig: NextConfig = {
         ],
       },
 
-    ];
-  },
-
-  // Proxy WordPress media to the backend. Existing post content and stored featured-image URLs
-  // are absolute URLs on the public site host (https://jazzsequence.com/wp-content/uploads/...);
-  // once that host serves this app they would 404, so the app fetches them from the backend and
-  // the URL the browser sees does not change. The destination follows WORDPRESS_BASE_URL.
-  async rewrites() {
-    return [
-      {
-        source: "/wp-content/:path*",
-        destination: `${wpOrigin}/wp-content/:path*`,
-        missing: notOnBackendHost,
-      },
     ];
   },
 
