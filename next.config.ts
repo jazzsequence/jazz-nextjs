@@ -10,6 +10,9 @@ import {
 // content and stored featured-image URLs still point at it. A host is listed once when the two
 // are the same.
 type RemotePattern = NonNullable<NonNullable<NextConfig["images"]>["remotePatterns"]>[number];
+type RouteHas = NonNullable<
+  Awaited<ReturnType<NonNullable<NextConfig["redirects"]>>>[number]["has"]
+>[number];
 
 const WP_UPLOADS_PATH = "/wp-content/uploads/**";
 
@@ -92,12 +95,19 @@ const nextConfig: NextConfig = {
   // - `missing` host (notOnBackendHost): if this app ever answers on the backend host itself,
   //   redirecting to that same host would loop forever.
   async redirects() {
-    const toBackend = (source: string, path: string) => ({
+    const toBackend = (source: string, path: string, has?: RouteHas[]) => ({
       source,
       destination: `${wpOrigin}${path}`,
       permanent: false,
       missing: notOnBackendHost,
+      ...(has && { has }),
     });
+
+    // RSS feeds. WordPress served them at the public host, so subscribers hold those URLs; this
+    // app has no feed of its own. Every WordPress feed is `<anything>/feed[/<type>]` (the main
+    // feed, comments, and each category, tag, series, author or post archive), and the backend
+    // still generates them. Readers follow a redirect and keep the URL they subscribed to.
+    const FEED_TYPES = "rss|rss2|atom|rdf";
 
     return [
       toBackend("/wp-admin/:path*", "/wp-admin/:path*"),
@@ -105,6 +115,12 @@ const nextConfig: NextConfig = {
       toBackend("/login", "/wp-login.php"),
       toBackend("/admin", "/wp-admin/"),
       toBackend("/dashboard", "/wp-admin/"),
+      toBackend("/feed", "/feed/"),
+      toBackend(`/feed/:type(${FEED_TYPES})`, "/feed/:type/"),
+      toBackend("/:path+/feed", "/:path+/feed/"),
+      toBackend(`/:path+/feed/:type(${FEED_TYPES})`, "/:path+/feed/:type/"),
+      // The older query-string form, /?feed=rss2, which feed readers still hold.
+      toBackend("/", "/?feed=:feed", [{ type: "query", key: "feed", value: "(?<feed>.+)" }]),
     ];
   },
 

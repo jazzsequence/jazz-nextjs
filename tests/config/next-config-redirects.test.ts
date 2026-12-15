@@ -14,6 +14,7 @@ type Redirect = {
   source: string
   destination: string
   permanent: boolean
+  has?: Array<{ type: string; key?: string; value?: string }>
   missing?: Array<{ type: string; value?: string }>
 }
 
@@ -61,6 +62,35 @@ describe('next.config.ts redirects()', () => {
         expect(bySource(rules, alias)?.destination).toBe('https://app.jazzsequence.com/wp-admin/')
       },
     )
+  })
+
+  // WordPress served the RSS feeds at the public host; subscribers keep that URL. This app has no
+  // feed of its own, so once the public host serves it the feeds are redirected to the backend,
+  // which still generates them. Without this /feed answers 404 and every reader loses the site.
+  describe('RSS feeds', () => {
+    it.each([
+      ['/feed', 'https://app.jazzsequence.com/feed/'],
+      ['/feed/:type(rss|rss2|atom|rdf)', 'https://app.jazzsequence.com/feed/:type/'],
+      // The comments feed and every archive feed (category, tag, series, author, a post's
+      // comments) are all `<anything>/feed`.
+      ['/:path+/feed', 'https://app.jazzsequence.com/:path+/feed/'],
+      ['/:path+/feed/:type(rss|rss2|atom|rdf)', 'https://app.jazzsequence.com/:path+/feed/:type/'],
+    ])('redirects %s to the backend feed', async (source, destination) => {
+      const rules = await loadRedirects({ base: 'https://app.jazzsequence.com' })
+      expect(bySource(rules, source)?.destination).toBe(destination)
+    })
+
+    it('redirects the old query-string form /?feed=rss2 to the same feed on the backend', async () => {
+      const rules = await loadRedirects({ base: 'https://app.jazzsequence.com' })
+      const rule = rules.find((r) => r.source === '/' && r.has?.some((h) => h.key === 'feed'))
+      expect(rule?.has).toEqual([{ type: 'query', key: 'feed', value: '(?<feed>.+)' }])
+      expect(rule?.destination).toBe('https://app.jazzsequence.com/?feed=:feed')
+    })
+
+    it('follows WORDPRESS_BASE_URL, so the feeds move with the backend', async () => {
+      const rules = await loadRedirects({ base: 'https://wp.example.com' })
+      expect(bySource(rules, '/feed')?.destination).toBe('https://wp.example.com/feed/')
+    })
   })
 
   describe('where they are redirected to', () => {
