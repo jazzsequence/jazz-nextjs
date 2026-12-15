@@ -25,6 +25,10 @@ export type ActivityPubTarget =
   | { kind: 'nodeinfo' }
   /** /wp-json/activitypub/<segments>: inbox, outbox, collections, nodeinfo documents. */
   | { kind: 'rest'; segments: string[] }
+  /** /@name, the profile URL. Serves a web page to people, so it is negotiated on Accept. */
+  | { kind: 'profile'; name: string }
+  /** /?author=N, the actor id. Serves a web page to people, so it is negotiated on Accept. */
+  | { kind: 'author'; id: string }
 
 /**
  * What the sender needs the backend to see: how it wants the answer (accept), and everything the
@@ -112,6 +116,16 @@ function backendPath(target: ActivityPubTarget, request: Request): string | null
         return null
       }
     }
+    case 'profile': {
+      if (!isSafeSegment(target.name)) return null
+      try {
+        return `/@${encodeURIComponent(target.name)}`
+      } catch {
+        return null
+      }
+    }
+    case 'author':
+      return /^\d{1,10}$/.test(target.id) ? `/?author=${target.id}` : null
   }
 }
 
@@ -158,6 +172,13 @@ export async function proxyActivityPub(
   // Federation answers are not cached unless the backend says how long.
   if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store')
   response.headers.set('x-content-type-options', 'nosniff')
+
+  // /@name and /?author=N also serve a web page, so the same URL has two answers. Say so, or a
+  // cache could hand the actor JSON to a browser, or the page to a fediverse server.
+  if (target.kind === 'profile' || target.kind === 'author') {
+    const vary = response.headers.get('vary')
+    if (!/\baccept\b/i.test(vary ?? '')) response.headers.set('vary', vary ? `${vary}, Accept` : 'Accept')
+  }
 
   return response
 }

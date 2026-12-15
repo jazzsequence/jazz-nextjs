@@ -116,6 +116,16 @@ describe('proxyActivityPub', () => {
       const { fetchImpl } = await run({ kind: 'rest', segments: ['1.0', 'a b#c?d'] })
       expect(upstreamUrl(fetchImpl)).toBe(`${ORIGIN}/wp-json/activitypub/1.0/a%20b%23c%3Fd`)
     })
+
+    it('profile: /@name', async () => {
+      const { fetchImpl } = await run({ kind: 'profile', name: 'jazzsequence' })
+      expect(upstreamUrl(fetchImpl)).toBe(`${ORIGIN}/@jazzsequence`)
+    })
+
+    it('author: the actor id URL /?author=N, whatever else the query says', async () => {
+      const { fetchImpl } = await run({ kind: 'author', id: '0' }, { url: 'https://jazzsequence.com/?author=0&x=1' })
+      expect(upstreamUrl(fetchImpl)).toBe(`${ORIGIN}/?author=0`)
+    })
   })
 
   describe('what is refused before the backend is called', () => {
@@ -126,6 +136,11 @@ describe('proxyActivityPub', () => {
       ['a slash inside a segment', { kind: 'rest', segments: ['1.0/../../wp/v2'] }],
       ['a backslash inside a segment', { kind: 'rest', segments: ['1.0\\..'] }],
       ['a NUL inside a segment', { kind: 'rest', segments: ['1.0\0'] }],
+      ['an empty profile name', { kind: 'profile', name: '' }],
+      ['a profile name with a slash', { kind: 'profile', name: 'a/b' }],
+      ['a dot-dot profile name', { kind: 'profile', name: '..' }],
+      ['a non-numeric author id', { kind: 'author', id: '0&x=1' }],
+      ['an empty author id', { kind: 'author', id: '' }],
     ])('answers 404 for %s', async (_label, target) => {
       const { response, fetchImpl } = await run(target)
       expect(response.status).toBe(404)
@@ -150,6 +165,8 @@ describe('proxyActivityPub', () => {
     it.each<ActivityPubTarget>([
       { kind: 'webfinger' },
       { kind: 'nodeinfo' },
+      { kind: 'profile', name: 'jazzsequence' },
+      { kind: 'author', id: '0' },
     ])('answers 405 for a POST to $kind', async (target) => {
       const { response, fetchImpl } = await run(target, { method: 'POST', body: '{}' })
       expect(response.status).toBe(405)
@@ -279,6 +296,36 @@ describe('proxyActivityPub', () => {
         { respond: () => new Response('{}', { headers: { 'cache-control': 'max-age=300, public' } }) },
       )
       expect(response.headers.get('cache-control')).toBe('max-age=300, public')
+    })
+
+    it.each<ActivityPubTarget>([
+      { kind: 'profile', name: 'jazzsequence' },
+      { kind: 'author', id: '0' },
+    ])('says the answer varies on Accept for $kind, whose URL also serves a web page', async (target) => {
+      // Without it a cache could hand the actor JSON to a browser, or the page to a fediverse server.
+      const { response } = await run(target, { respond: () => new Response('{}') })
+      expect(response.headers.get('vary')?.toLowerCase()).toContain('accept')
+    })
+
+    it('does not duplicate Accept when the backend already says it', async () => {
+      const { response } = await run(
+        { kind: 'profile', name: 'jazzsequence' },
+        { respond: () => new Response('{}', { headers: { vary: 'Accept' } }) },
+      )
+      expect(response.headers.get('vary')).toBe('Accept')
+    })
+
+    it('adds Accept to a Vary the backend already sent', async () => {
+      const { response } = await run(
+        { kind: 'author', id: '0' },
+        { respond: () => new Response('{}', { headers: { vary: 'Origin' } }) },
+      )
+      expect(response.headers.get('vary')).toBe('Origin, Accept')
+    })
+
+    it('leaves Vary alone for URLs that only ever serve one thing', async () => {
+      const { response } = await run({ kind: 'nodeinfo' }, { respond: () => new Response('{}') })
+      expect(response.headers.has('vary')).toBe(false)
     })
 
     it('drops content-length and content-encoding for an encoded upstream, whose body fetch decoded', async () => {
