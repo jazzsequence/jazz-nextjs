@@ -120,7 +120,9 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
 
 ### Documentation
 
-20. All docs in `docs/` checked for staleness against this change:
+20. Every file under `docs/` (`find docs -name '*.md'`) is checked for staleness against this
+    change. The list below is a floor, not the scope: these are the files most likely to be
+    affected, and they are checked in addition to whatever else the `find` turns up.
     - `docs/CONTENT_UPDATES.md` — revalidation, ISR, WordPress plugin config
     - `docs/configuration/DEPLOYMENT.md` — environment URLs, build process
     - `docs/TESTING.md` — test counts, infrastructure
@@ -128,6 +130,13 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
     - `docs/REVIEWER_WORKFLOW.md` — enforcement model
     - `docs/workflows/tdd-workflow.md` — TDD process
     - `docs/API_CLIENT_DESIGN.md` — WordPress API client patterns
+
+    The output line for this item names the files that were checked and found affected, each
+    with what in it is stale: `✅ 20: affected: docs/a.md (describes X, now Y); docs/b.md (…)`.
+    If none is affected, say so: `✅ 20: affected: none`. A line that says all of `docs/` was
+    checked, and names no file, is not acceptable — nobody can have checked every file without
+    having listed them, and a bare claim cannot be told from not having looked. Only name a file
+    you opened.
 21. `CLAUDE.md` updated if workflow or config changed
 22. `AGENTS.md` updated if agent behaviour changed
 23. `README.md` updated if architecture or stack changed
