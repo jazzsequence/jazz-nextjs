@@ -1,7 +1,13 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import robots from '@/app/robots'
 
 describe('robots', () => {
+  // In afterEach, not at the end of a test body: a failed assertion would skip the latter and
+  // leave the stubbed variable in place for the rest of the file.
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it('should return rules allowing all user agents', () => {
     const result = robots()
     expect(result.rules).toMatchObject({
@@ -27,6 +33,5 @@ describe('robots', () => {
     vi.resetModules()
     const { default: freshRobots } = await import('@/app/robots')
     expect(freshRobots().sitemap).toBe('https://jazzsequence.com/sitemap.xml')
-    vi.unstubAllEnvs()
   })
 })

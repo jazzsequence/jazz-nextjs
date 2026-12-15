@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 // Mock the WordPress client before importing sitemap
 vi.mock('@/lib/wordpress/client', () => ({
@@ -15,6 +15,12 @@ const BASE_URL = 'https://jazzsequence.com'
 describe('sitemap', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  // In afterEach, not at the end of a test body: a failed assertion would skip the latter and
+  // leave the stubbed variable in place for the rest of the file.
+  afterEach(() => {
+    vi.unstubAllEnvs()
   })
 
   it('should export revalidate of 3600 seconds', () => {
@@ -37,7 +43,6 @@ describe('sitemap', () => {
 
     expect(urls).toContain(`${BASE_URL}/posts/hello`)
     expect(urls.filter((u) => !u.startsWith(BASE_URL))).toEqual([])
-    vi.unstubAllEnvs()
   })
 
   it('should include static routes', async () => {
