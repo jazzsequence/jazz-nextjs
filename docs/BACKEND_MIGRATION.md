@@ -135,14 +135,19 @@ WordPress keeps writing links, menu items and stored image URLs with the public 
 
 `Navigation` is a client component, and environment variables without the `NEXT_PUBLIC_` prefix are not in the browser bundle, so it cannot know the backend host. `fetchMenuItems` therefore resolves each item's URL on the server and returns already-resolved paths. The transform inside `Navigation` is only a fallback for a URL that arrives unresolved.
 
-### `/wp-content`
+### `/wp-content/uploads`
 
-`/wp-content/:path*` is proxied to `WORDPRESS_BASE_URL/wp-content/:path*` by a rewrite in `next.config.ts`, so uploads and other files that content still links to on the public host resolve. A rewrite proxies, so the browser's URL does not change.
+Media that content still links to on the public host (`https://jazzsequence.com/wp-content/uploads/...`) is fetched from the backend by a route handler, `app/wp-content/uploads/[...path]/route.ts`, which calls `proxyUpload` in `src/lib/wordpress/uploads-proxy.ts`. The browser's URL does not change. Only uploads are served: plugin and theme files under `/wp-content` return 404.
 
-- **Same loop guard as the redirects.** The rule is skipped on the backend host itself.
-- **Not given the page TTL.** `/wp-content` is excluded from the year-long `Surrogate-Control` rule, which is meant for rendered pages.
-- **It proxies the whole directory**, not just `uploads`, so plugin and theme files under `/wp-content` are reachable on the public host as well.
-- **Like the other values, the target is fixed at build time.**
+It is a handler and not a `next.config.ts` rewrite because a rewrite forwards the visitor's request headers verbatim. Pantheon's edge adds `CF-Connecting-IP`, and the backend's own Cloudflare zone answers any request carrying it with a 403 ("DNS points to prohibited IP"). A rewrite also cannot coexist with the handler: Next evaluates rewrites before dynamic routes, so a rewrite on the same path shadows it.
+
+- **The upstream request is built from an allowlist.** Only `Range`, `If-Range`, `If-None-Match` and `If-Modified-Since` are sent, so cookies, `CF-*` and `X-Forwarded-*` headers never reach the backend. The query string is dropped.
+- **Responses keep the backend's cache policy.** Content type and length, `Content-Disposition`, `Cache-Control`, `Expires`, `ETag`, `Last-Modified` and the range headers are passed through, so conditional (304) and range (206) requests work. `/wp-content` is excluded from the year-long page `Surrogate-Control` rule in `next.config.ts` for that reason. Cookies and the backend's server headers are not passed on, and `X-Content-Type-Options: nosniff` is added.
+- **Only GET and HEAD are served.** POST, PUT, PATCH and DELETE are answered 405. `OPTIONS` is answered by Next itself with 204 and an `Allow` header.
+- **Paths are checked before the backend is contacted.** An empty path, or an empty segment, or a segment that is `.`, `..`, or contains a slash, backslash or NUL, or cannot be encoded, is a 404.
+- **Same loop guard as the redirects.** The handler answers 404 when the request is for the backend host itself.
+- **Failures are explicit.** A backend that does not answer in time gives 504 and a network error gives 502. A backend redirect also gives 502, because redirects are not followed.
+- **Changing the backend** by setting `WORDPRESS_BASE_URL` needs a rebuild and deploy, as for the other uses.
 
 ---
 
