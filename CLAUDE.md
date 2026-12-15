@@ -88,7 +88,8 @@ Prefer these over `gh` CLI for reading remote files and creating PRs/issues.
 ### Reviewer Approval Workflow
 
 **Write the proposed commit message to `reviewer-commit-message` first** (project root,
-gitignored, with `Write()`), then spawn the reviewer. The reviewer reads it, judges it
+gitignored, with `Write()`), **stage the files**, then spawn the reviewer. The approval names
+the staged content, so staging or unstaging afterwards invalidates it. The reviewer reads it, judges it
 (checklist items 15, 17, 18) and may correct it by rewriting that file. Commit with exactly
 what it left: `git commit -F reviewer-commit-message`. The `commit-msg` hook refuses any other
 message.

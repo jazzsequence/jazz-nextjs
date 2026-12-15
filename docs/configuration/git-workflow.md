@@ -56,12 +56,12 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/) format:
 
 ### Co-Authoring
 
-**All commits must include co-author attribution**:
+**All commits must include co-author attribution**. The trailer is the last paragraph of the message in `reviewer-commit-message`:
 
-```bash
-git commit -m "feat: add new feature
+```
+feat: add new feature
 
-Co-Authored-By: Claude <noreply@anthropic.com>"
+Co-Authored-By: Claude <noreply@anthropic.com>
 ```
 
 **Note**: Use `noreply@anthropic.com` — not `claude@anthropic.com` or `claude-flow@anthropic.com`. The `commit-msg` hook rejects the others. A model name after `Claude` is accepted (`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`), so use whatever attribution line the session gives you.

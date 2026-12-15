@@ -89,8 +89,8 @@ entirely, which is a weaker gate than this page describes.
 
 Read `.githooks/pre-commit` for what it enforces; do not rely on a copy in this document.
 Earlier revisions inlined a template here that drifted badly out of date (wrong approval
-path, missing the commit-size gate, missing the test suite entirely). Its five checks are
-summarised in `@docs/REVIEWER_WORKFLOW.md`.
+path, missing the commit-size gate, missing the test suite entirely). The pre-commit hook's
+checks are summarised in `@docs/REVIEWER_WORKFLOW.md`.
 
 
 ### Step 2: Configure Claude Code Permissions

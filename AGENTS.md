@@ -61,8 +61,8 @@ Report each item explicitly with ✅ / ❌ / ⏭️ — no silent skips.
 Then either APPROVE (write the reviewer-approved flag as instructed in the checklist)
 or REJECT (list every failing item with its number and required fix).
 
-CRITICAL: Tests and lint are run by YOU — the pre-commit hook only validates that
-you wrote the approval flag. The exception is a text-only staged set — every staged
+CRITICAL: Unit tests, lint and build are run by YOU; the pre-commit hook re-runs the whole
+suite, E2E included, which you do not run. The exception is a text-only staged set — every staged
 file .md or .txt once lock files (REVIEWER_EXCLUDED_FILES) are removed from the
 count, so a lock-file-only stage qualifies too. The hook skips the suite then, and
 so must you. Do not run tests on such a commit.`
