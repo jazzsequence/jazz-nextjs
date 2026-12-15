@@ -173,8 +173,9 @@ export async function proxyActivityPub(
   // If this app is ever answering on the backend host itself, proxying would call itself.
   if (hostOf(request) === hostname) return refuse(404, 'Not found')
 
-  // Only the REST inbox takes a POST. Everything else is a read.
-  const allowed = target.kind === 'rest' ? ['GET', 'HEAD', 'POST'] : ['GET', 'HEAD']
+  // Only an inbox takes a POST (an actor's, or the shared one). Everything else is a read.
+  const isInbox = target.kind === 'rest' && target.segments.at(-1) === 'inbox'
+  const allowed = isInbox ? ['GET', 'HEAD', 'POST'] : ['GET', 'HEAD']
   if (!allowed.includes(request.method)) {
     const response = refuse(405, 'Method not allowed')
     response.headers.set('allow', allowed.join(', '))

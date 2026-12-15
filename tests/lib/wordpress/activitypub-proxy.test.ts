@@ -249,6 +249,27 @@ describe('proxyActivityPub', () => {
   describe('inbox POSTs', () => {
     const inbox: ActivityPubTarget = { kind: 'rest', segments: ['1.0', 'actors', '0', 'inbox'] }
 
+    it.each([
+      [['1.0', 'actors', '0', 'inbox']],
+      [['1.0', 'inbox']],
+    ])('accepts a POST to %j', async (segments) => {
+      const { response, fetchImpl } = await run({ kind: 'rest', segments }, { method: 'POST', body: '{}' })
+      expect(response.status).toBe(200)
+      expect(upstreamInit(fetchImpl).method).toBe('POST')
+    })
+
+    it.each([
+      [['1.0', 'actors', '0', 'followers']],
+      [['1.0', 'actors', '0', 'outbox']],
+      [['1.0', 'application']],
+      [['1.0', 'inbox', 'extra']],
+    ])('answers 405 to a POST to %j, which is not an inbox', async (segments) => {
+      const { response, fetchImpl } = await run({ kind: 'rest', segments }, { method: 'POST', body: '{}' })
+      expect(response.status).toBe(405)
+      expect(response.headers.get('allow')).toBe('GET, HEAD')
+      expect(fetchImpl).not.toHaveBeenCalled()
+    })
+
     it('sends the body byte for byte, since the signature digest covers it', async () => {
       // Not valid UTF-8 on purpose: a body decoded to text and re-encoded would change.
       const bytes = new Uint8Array([0x7b, 0xff, 0xfe, 0x00, 0xc3, 0x28, 0x7d])
