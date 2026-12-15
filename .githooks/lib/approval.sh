@@ -20,9 +20,9 @@
 #     bash .githooks/lib/approval.sh check [approval_file] [timeout]
 #     # exit 0 = valid, 1 = rejected. Messages on stdout/stderr.
 #
-# APPROVAL FLAG FORMAT (v2):
+# APPROVAL FLAG FORMAT (v3):
 #
-#     <unix-timestamp> <index-fingerprint>
+#     <unix-timestamp> <index-fingerprint> <message-hash>
 #
 # The fingerprint binds the approval to the exact staged content. Without it the
 # gate only ever answered "did someone approve recently", never "did someone approve
@@ -30,7 +30,13 @@
 # That is not hypothetical: a reviewer issuing a flag and the agent then restaging
 # produces a commit that looks approved and was not.
 #
-# v1 flags (bare timestamp) are REJECTED, not grandfathered. An accepted v1 flag is
+# The message hash binds the approval to the commit MESSAGE the reviewer read, for the same
+# reason. A reviewer that only ever sees the diff cannot judge or correct the message, and an
+# agent that writes whatever message it likes after the review makes items 15, 17 and 18 of
+# the checklist unreviewable. pre-commit cannot see the message (git has not written it yet),
+# so it records the approved hash for commit-msg, which can. See reviewer_record_message_binding.
+#
+# v1 flags (bare timestamp) and v2 flags (no message hash) are REJECTED, not grandfathered. An accepted v1 flag is
 # the same hole wearing a different hat, and the reviewer agent is the component that
 # writes the flag — so this is a coordinated upgrade, not a third-party break. The
 # remedy is one step: re-run the reviewer.
@@ -41,7 +47,7 @@
 : "${YELLOW:=$'\033[1;33m'}"
 : "${NC:=$'\033[0m'}"
 
-REVIEWER_APPROVAL_FORMAT_VERSION=2
+REVIEWER_APPROVAL_FORMAT_VERSION=3
 
 # Fingerprint the git index — i.e. exactly what a commit would record.
 #
@@ -62,6 +68,102 @@ reviewer_index_fingerprint() {
     local root
     root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
     git -C "$root" ls-files -s --full-name -- :/ 2>/dev/null | git hash-object --stdin 2>/dev/null
+}
+
+# Where the reviewer writes the message it reviewed (and may have corrected). The agent commits
+# that file with `git commit -F`, so the bytes it commits are the bytes that were reviewed.
+: "${REVIEWER_MESSAGE_FILE:=reviewer-commit-message}"
+
+# Hash a commit message the way git will record it.
+#
+# `git stripspace` is git's own whitespace cleanup — trailing whitespace, runs of blank lines,
+# leading and trailing blank lines, a missing final newline — so two messages that commit
+# identically hash identically, and a message the reviewer wrote with the Write tool matches the
+# one `git commit -F` records. It deliberately does NOT strip `#` lines: `git commit -F` keeps
+# them in the commit, so they are part of what was reviewed.
+reviewer_message_hash() {
+    [ -f "$1" ] || return 1
+    git stripspace < "$1" 2>/dev/null | git hash-object --stdin 2>/dev/null
+}
+
+# Absolute path of the one-shot file pre-commit leaves for commit-msg. Under the git dir, via
+# --git-path, so it is right in a linked worktree; git prints it relative to the cwd.
+reviewer_binding_path() {
+    local root path
+    root=$(git rev-parse --show-toplevel 2>/dev/null) || return 1
+    path=$(cd "$root" && git rev-parse --git-path reviewer-approved-message 2>/dev/null) || return 1
+    case "$path" in
+        /*) printf '%s' "$path" ;;
+        *)  printf '%s/%s' "$root" "$path" ;;
+    esac
+}
+
+# Called by pre-commit as its LAST step, once the flag has been validated and consumed and every
+# check has passed. Recording it any earlier would leave an unspent binding behind a commit that
+# a later check went on to block. Not consuming the flag later is deliberate: pre-commit spends
+# it in its first check, and a failure after that costs a fresh review, as it always has.
+reviewer_record_message_binding() {
+    local hash="$1" path fp
+    path=$(reviewer_binding_path) || return 1
+    fp=$(reviewer_index_fingerprint) || return 1
+    printf '%s %s %s' "$(date +%s)" "$fp" "$hash" > "$path"
+}
+
+reviewer_discard_message_binding() {
+    local path
+    path=$(reviewer_binding_path) || return 0
+    rm -f "$path"
+}
+
+# commit-msg's check: is THIS message the one the reviewer approved?
+#   reviewer_check_message_binding <message_file> <timeout_seconds>
+#   0 = yes. 1 = no, with the reason in REVIEWER_BINDING_PROBLEM.
+#
+# The binding is spent on first read, whatever the outcome. One approval buys one commit attempt:
+# a rejected message must go back through review, not be retried against the same binding.
+reviewer_check_message_binding() {
+    local msg_file="$1" timeout="${2:-300}"
+    local path raw time fp hash
+    REVIEWER_BINDING_PROBLEM=""
+
+    path=$(reviewer_binding_path) || { REVIEWER_BINDING_PROBLEM="Could not locate the git directory."; return 1; }
+
+    if [ ! -f "$path" ]; then
+        REVIEWER_BINDING_PROBLEM="No reviewer-approved message was recorded for this commit. pre-commit records it only after it validates the reviewer's approval, so this commit has no approval for any message. Spawn the reviewer with the proposed message in ${REVIEWER_MESSAGE_FILE}."
+        return 1
+    fi
+
+    raw=$(reviewer_trim "$(cat "$path")")
+    rm -f "$path"
+
+    read -r time fp hash <<< "$raw"
+
+    if ! [[ "$time" =~ ^[0-9]{1,11}$ ]] || ! [[ "$fp" =~ ^[0-9a-f]{40}$ ]] || ! [[ "$hash" =~ ^[0-9a-f]{40}$ ]]; then
+        REVIEWER_BINDING_PROBLEM="The recorded approval of the message is malformed. Spawn the reviewer again."
+        return 1
+    fi
+
+    local age=$(( $(date +%s) - time ))
+    if [ "$age" -lt 0 ] || [ "$age" -ge "$timeout" ]; then
+        REVIEWER_BINDING_PROBLEM="The reviewer's approval of the message is ${age}s old and has expired. Spawn the reviewer again."
+        return 1
+    fi
+
+    local current
+    current=$(reviewer_index_fingerprint)
+    if [ "$fp" != "$current" ]; then
+        REVIEWER_BINDING_PROBLEM="The staged content changed after the reviewer approved the message. Spawn the reviewer again."
+        return 1
+    fi
+
+    local actual
+    actual=$(reviewer_message_hash "$msg_file")
+    if [ "$actual" != "$hash" ]; then
+        REVIEWER_BINDING_PROBLEM="This is not the message the reviewer approved (approved ${hash:0:12}, this one ${actual:0:12}). Commit exactly the reviewed message with git commit -F ${REVIEWER_MESSAGE_FILE}, or have the reviewer review this one. The approval is spent, so a fresh review is needed."
+        return 1
+    fi
+
+    return 0
 }
 
 # Trim leading and trailing whitespace only, matching JS .trim() semantics.
@@ -99,15 +201,23 @@ reviewer_validate_approval() {
         return 1
     fi
 
-    local raw approval_time approval_tree
+    local raw approval_time approval_rest approval_tree approval_message
+    REVIEWER_APPROVED_MESSAGE_HASH=""
     raw=$(reviewer_trim "$(cat "$approval_file")")
 
-    # Split on the first whitespace run. Field 2 absent => v1 flag.
+    # Split on whitespace runs: field 1 is the timestamp, field 2 the index fingerprint, field 3
+    # the message hash. Field 2 absent => v1 flag; field 3 absent => v2 flag.
     approval_time="${raw%%[[:space:]]*}"
     if [ "$raw" = "$approval_time" ]; then
-        approval_tree=""
+        approval_rest=""
     else
-        approval_tree=$(reviewer_trim "${raw#*[[:space:]]}")
+        approval_rest=$(reviewer_trim "${raw#*[[:space:]]}")
+    fi
+    approval_tree="${approval_rest%%[[:space:]]*}"
+    if [ "$approval_rest" = "$approval_tree" ]; then
+        approval_message=""
+    else
+        approval_message=$(reviewer_trim "${approval_rest#*[[:space:]]}")
     fi
 
     # Reject non-numeric before arithmetic: $(()) on garbage yields 0, which reads
@@ -136,6 +246,23 @@ reviewer_validate_approval() {
     if ! [[ "$approval_tree" =~ ^[0-9a-f]{40}$ ]]; then
         echo -e "${RED}❌ BLOCKED: Approval flag fingerprint is malformed${NC}"
         echo "   Expected 40 hex characters, got: '${approval_tree}'"
+        rm -f "$approval_file"
+        return 1
+    fi
+
+    if [ -z "$approval_message" ]; then
+        echo -e "${RED}❌ BLOCKED: Approval flag has no commit message hash${NC}"
+        echo "   This is the pre-message-binding (v2) format. The reviewer must now read the"
+        echo "   commit message too, so the approval can say which message it covers."
+        echo "   Fix: write the proposed message to ${REVIEWER_MESSAGE_FILE}, re-run the reviewer,"
+        echo "   and have it write: <timestamp> <fingerprint> <message-hash>."
+        rm -f "$approval_file"
+        return 1
+    fi
+
+    if ! [[ "$approval_message" =~ ^[0-9a-f]{40}$ ]]; then
+        echo -e "${RED}❌ BLOCKED: Approval flag message hash is malformed${NC}"
+        echo "   Expected 40 hex characters, got: '${approval_message}'"
         rm -f "$approval_file"
         return 1
     fi
@@ -179,7 +306,8 @@ reviewer_validate_approval() {
         return 1
     fi
 
-    echo -e "${GREEN}✅ Reviewer agent approved (${time_diff}s ago, tree ${current_tree:0:12})${NC}"
+    echo -e "${GREEN}✅ Reviewer agent approved (${time_diff}s ago, tree ${current_tree:0:12}, message ${approval_message:0:12})${NC}"
+    REVIEWER_APPROVED_MESSAGE_HASH="$approval_message"
     [ "$consume" = "1" ] && rm -f "$approval_file"
     return 0
 }
@@ -204,12 +332,18 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
             reviewer_index_fingerprint
             exit $?
             ;;
+        message-hash)
+            # What the reviewer runs, last, to put the hash of the message it read into the flag.
+            REPO_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+            reviewer_message_hash "${2:-$REPO_ROOT/$REVIEWER_MESSAGE_FILE}"
+            exit $?
+            ;;
         version)
             echo "$REVIEWER_APPROVAL_FORMAT_VERSION"
             exit 0
             ;;
         *)
-            echo "usage: approval.sh {check|peek [file] [timeout]|fingerprint|version}" >&2
+            echo "usage: approval.sh {check|peek [file] [timeout]|fingerprint|message-hash [file]|version}" >&2
             exit 64
             ;;
     esac

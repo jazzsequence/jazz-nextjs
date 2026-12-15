@@ -61,7 +61,8 @@ and forces the full suite onto a prose change.
 
 ### Pre-Commit Hook
 
-The project uses `.githooks/pre-commit` to enforce these checks automatically.
+The project uses `.githooks/pre-commit` to enforce these checks automatically, and
+`.githooks/commit-msg` to check the commit message once git has it.
 
 **Install**:
 ```bash
@@ -70,7 +71,8 @@ The project uses `.githooks/pre-commit` to enforce these checks automatically.
 
 **What it checks**: a fresh reviewer-written approval flag, the commit-size cap, the full
 test suite (unit, lint, build, E2E — skipped entirely for a text-only staged set, as above),
-and staged secrets, in that order.
+and staged secrets, in that order. `commit-msg` then rejects any message other than the one
+the reviewer approved, and one that breaks the format rules.
 
 Deliberately not restated in detail here. `@docs/REVIEWER_WORKFLOW.md` owns the
 authoritative list, and `.githooks/pre-commit` is the source of truth if the two ever

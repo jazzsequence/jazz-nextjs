@@ -87,13 +87,21 @@ Prefer these over `gh` CLI for reading remote files and creating PRs/issues.
 
 ### Reviewer Approval Workflow
 
+**Write the proposed commit message to `reviewer-commit-message` first** (project root,
+gitignored, with `Write()`), **stage the files**, then spawn the reviewer. The approval names
+the staged content, so staging or unstaging afterwards invalidates it. The reviewer reads it, judges it
+(checklist items 15, 17, 18) and may correct it by rewriting that file. Commit with exactly
+what it left: `git commit -F reviewer-commit-message`. The `commit-msg` hook refuses any other
+message.
+
 **The reviewer agent writes the approval flag** on APPROVE using Write() (auto-approved).
-The flag is `<unix-timestamp> <index-fingerprint>` — the fingerprint binds the approval
-to the exact staged content, so restaging after a review invalidates it:
+The flag is `<unix-timestamp> <index-fingerprint> <message-hash>` — the fingerprint binds the
+approval to the exact staged content, and the hash to the exact message, so restaging or
+editing the message after a review invalidates it:
 ```typescript
 // Reviewer agent writes this file on APPROVE, as its LAST action:
 const flag = await Bash({
-  command: 'printf "%s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)"'
+  command: 'printf "%s %s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)" "$(bash .githooks/lib/approval.sh message-hash)"'
 });
 await Write({
   file_path: "/Users/chris.reynolds/git/jazz-nextjs/reviewer-approved",
@@ -102,8 +110,8 @@ await Write({
 ```
 
 Write it **last**, after all verification. Staging or unstaging anything afterwards
-changes the index fingerprint and invalidates the flag you just wrote. A bare
-timestamp (the pre-binding v1 format) is rejected.
+changes the index fingerprint and invalidates the flag you just wrote, and so does editing
+the message file. A flag without a message hash (v2), or a bare timestamp (v1), is rejected.
 
 **DO NOT use cat/echo for approval** - those require manual approval.
 
@@ -187,7 +195,7 @@ See: `@docs/REVIEWER_WORKFLOW.md`
    ListMcpResourcesTool(server="jazzsequence-wordpress")
    ```
 
-3. **Install pre-commit hooks** (if needed):
+3. **Install git hooks** (pre-commit and commit-msg; re-run after pulling changes to `.githooks/`):
    ```bash
    ./.githooks/install.sh
    ```

@@ -18,7 +18,8 @@
 npm test -- --run  # Separate command
 npm run lint       # Separate command
 git add src/file.ts
-git commit -m "message"
+# write the proposed message to reviewer-commit-message, then spawn the reviewer
+git commit -F reviewer-commit-message
 ```
 
 **WRONG** (do not do this):
@@ -48,23 +49,30 @@ Follow [Conventional Commits](https://www.conventionalcommits.org/) format:
 - `refactor`: Code change that neither fixes a bug nor adds a feature
 - `perf`: Performance improvement
 - `test`: Adding missing tests
+- `build`: Build system or dependency changes
+- `ci`: CI configuration
+- `revert`: Reverting an earlier commit
 - `chore`: Updating build tasks, package manager configs, etc.
 
 ### Co-Authoring
 
-**All commits must include co-author attribution**:
+**All commits must include co-author attribution**. The trailer is the last paragraph of the message in `reviewer-commit-message`:
 
-```bash
-git commit -m "feat: add new feature
+```
+feat: add new feature
 
-Co-Authored-By: Claude <noreply@anthropic.com>"
+Co-Authored-By: Claude <noreply@anthropic.com>
 ```
 
-**Note**: Use `noreply@anthropic.com` — not `claude@anthropic.com` or `claude-flow@anthropic.com`. The reviewer checklist rejects the others.
+**Note**: Use `noreply@anthropic.com` — not `claude@anthropic.com` or `claude-flow@anthropic.com`. The `commit-msg` hook rejects the others. A model name after `Claude` is accepted (`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`), so use whatever attribution line the session gives you.
+
+The `commit-msg` hook (`.githooks/commit-msg`, installed by `./.githooks/install.sh`) also rejects a subject over 72 characters and one that is not a Conventional Commits subject. Merge commits are exempt, and `USER_COMMIT=1` skips it, as it does `pre-commit`. `git revert` never runs `commit-msg`, so a revert is not checked.
 
 ### Commit Message Format
 
-Use multiple `-m` flags for multi-line commits. **Do NOT use HEREDOC syntax** — heredoc spans multiple lines and breaks the `Bash(git commit*)` auto-approval pattern:
+An AI commit is made with `git commit -F reviewer-commit-message`, so the message committed is
+the one the reviewer approved. The guidance below is for the human's own commits and for any
+`-m` use. Use multiple `-m` flags for multi-line commits. **Do NOT use HEREDOC syntax** — heredoc spans multiple lines and breaks the `Bash(git commit*)` auto-approval pattern:
 
 ```bash
 git commit -m "feat(api): add WordPress MCP integration" \
@@ -135,15 +143,16 @@ file rather than this excerpt: it is gitignored and machine-local, so any list h
 
 1. **Make changes** - Edit files, write code
 2. **Run tests locally** - Verify all pass; skip them entirely for a text-only staged set (see "Pre-Commit Hook Notes" below)
-3. **Spawn reviewer agent** - Get approval BEFORE staging
-4. **Reviewer writes the approval flag** - never the main agent
-5. **Stage files** - `git add specific-file.ts`
-6. **Commit** - Pre-commit hook validates approval
+3. **Write the proposed commit message** - to `reviewer-commit-message` (gitignored)
+4. **Stage files** - `git add specific-file.ts`; the approval is for exactly what is staged
+5. **Spawn reviewer agent** - it reads and may correct the message, and writes the approval flag - never the main agent
+6. **Restage nothing** - staging or unstaging after the approval invalidates it
+7. **Commit** - `git commit -F reviewer-commit-message`; pre-commit validates approval and commit-msg checks the message is the one the reviewer approved
 
 ### Approval Flag
 
 **Location**: `<project-root>/reviewer-approved` (repo root, not `.git/hooks/`)
-**Content**: `<unix-timestamp> <index-fingerprint>` — a bare timestamp is rejected
+**Content**: `<unix-timestamp> <index-fingerprint> <message-hash>` — a flag without a message hash, or a bare timestamp, is rejected
 **Lifetime**: `REVIEWER_APPROVAL_TIMEOUT` in `.reviewer-config.sh`, and only for the staged content it was written against
 
 **Written by the reviewer agent on APPROVE — never by the main agent.** The main agent
@@ -153,7 +162,7 @@ technical one: if the agent under review can approve itself, the review means no
 ```typescript
 // Inside the reviewer agent, on APPROVE — as its LAST action:
 const flag = await Bash({
-  command: 'printf "%s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)"'
+  command: 'printf "%s %s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)" "$(bash .githooks/lib/approval.sh message-hash)"'
 });
 await Write({
   file_path: "/Users/chris.reynolds/git/jazz-nextjs/reviewer-approved",
@@ -161,9 +170,10 @@ await Write({
 });
 ```
 
-The flag is `<unix-timestamp> <index-fingerprint>`. The fingerprint binds the approval
-to the exact staged content, so it must be written **last** — staging or unstaging
-anything afterwards invalidates it. That is the point: it stops an approval issued for
+The flag is `<unix-timestamp> <index-fingerprint> <message-hash>`. The fingerprint binds the
+approval to the exact staged content and the hash to the exact message in
+`reviewer-commit-message`, so it must be written **last** — staging or unstaging anything, or
+editing the message, afterwards invalidates it. That is the point: it stops an approval issued for
 one diff from authorising a different one.
 
 ## Pre-Commit Hook Notes

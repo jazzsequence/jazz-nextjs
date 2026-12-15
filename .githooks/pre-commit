@@ -45,24 +45,30 @@ echo ""
 # ── Step 1: Reviewer approval ────────────────────────────────────────────────
 echo "1️⃣  Checking reviewer agent approval..."
 
+# Validation lives in lib/approval.sh so this hook and the PreToolUse handler run the SAME code.
+APPROVAL_LIB="$REPO_ROOT/.githooks/lib/approval.sh"
+
+# A binding left by an earlier attempt must never carry into this one, so it is discarded before
+# anything can pass or fail. It is recorded again at the very end, only if every check passes.
+# Sourced here, ahead of the USER_COMMIT branch, so the human's commit clears it too.
+if [ -f "$APPROVAL_LIB" ]; then
+  # shellcheck source=lib/approval.sh
+  source "$APPROVAL_LIB"
+  reviewer_discard_message_binding
+fi
+
 if [ "$USER_COMMIT" = "1" ]; then
   echo -e "${YELLOW}⚠️  User commit bypass enabled${NC}"
   echo "   Skipping reviewer agent check (USER_COMMIT=1)"
 else
-  # Validation lives in lib/approval.sh so this hook and the PreToolUse handler run
-  # the SAME code. The handler is gitignored and cannot be shipped or reviewed; while
-  # each layer carried its own copy they drifted repeatedly, and every drift was a case
-  # where one accepted a flag the other rejected.
-  APPROVAL_LIB="$REPO_ROOT/.githooks/lib/approval.sh"
-
+  # The handler is gitignored and cannot be shipped or reviewed; while each layer carried its
+  # own copy they drifted repeatedly, and every drift was a case where one accepted a flag the
+  # other rejected.
   if [ ! -f "$APPROVAL_LIB" ]; then
     echo -e "${RED}❌ BLOCKED: .githooks/lib/approval.sh is missing${NC}"
     echo "   Run ./.githooks/install.sh to repair the hook installation."
     exit 1
   fi
-
-  # shellcheck source=lib/approval.sh
-  source "$APPROVAL_LIB"
 
   reviewer_validate_approval "$APPROVAL_FILE" "$REVIEWER_APPROVAL_TIMEOUT" || exit 1
 fi
@@ -221,9 +227,20 @@ if [ "$USER_COMMIT" != "1" ]; then
   echo -e "${YELLOW}⚠️  MANDATORY: Reviewer agent must approve before every commit.${NC}"
   echo "   1. Spawn reviewer agent with Claude Code's Agent tool"
   echo "   2. Get APPROVE decision"
-  echo "   3. Reviewer writes the approval flag (timestamp + index fingerprint)"
-  echo "   4. Commit within ${REVIEWER_APPROVAL_TIMEOUT}s, without restaging"
+  echo "   3. Reviewer writes the approval flag (timestamp + index fingerprint + message hash)"
+  echo "   4. Commit within ${REVIEWER_APPROVAL_TIMEOUT}s, without restaging, using exactly the"
+  echo "      reviewed message: git commit -F ${REVIEWER_MESSAGE_FILE:-reviewer-commit-message}"
   echo ""
+fi
+
+# ── Step 6: Hand the approved message to commit-msg ──────────────────────────
+# Last, so a commit that any check above blocked leaves no binding behind. pre-commit cannot see
+# the message — git has not written it yet — so commit-msg compares it against this hash.
+if [ "$USER_COMMIT" != "1" ]; then
+  if ! reviewer_record_message_binding "$REVIEWER_APPROVED_MESSAGE_HASH"; then
+    echo -e "${RED}❌ BLOCKED: Could not record the approved commit message${NC}"
+    exit 1
+  fi
 fi
 
 echo "=============================="

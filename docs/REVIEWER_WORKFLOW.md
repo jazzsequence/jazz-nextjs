@@ -36,8 +36,9 @@ the two disagree.
 - ✅ Surfaces the script's own error messages, so both layers explain a rejection identically
 
 The checks themselves — flag exists, timestamp is a plain integer, age within the
-timeout and not future-dated, and the fingerprint matches the staged index — are
-described under Layer 2, because that is where the shared script is sourced from.
+timeout and not future-dated, the fingerprint matches the staged index, and a message hash is
+present — live in `reviewer_validate_approval` in `.githooks/lib/approval.sh`, the script both
+layers run.
 
 **Implementation:** Layer 1 no longer validates anything itself. It shells out to
 `.githooks/lib/approval.sh` — the same file the git hook sources — so the two layers
@@ -95,8 +96,9 @@ implementations in agreement was manual and kept failing; there is now one.
 
 **Trigger:** After `git commit` starts, before commit is finalized
 
-**What it does** (five checks, in order — read `.githooks/pre-commit`, not this list, if
-they disagree):
+**What it does** (five checks, in order, then a hand-off — read `.githooks/pre-commit`, not
+this list, if they disagree):
+- ✅ Discards any recorded message approval left by an earlier attempt, before anything else
 - ✅ Re-validates the approval flag, and **deletes it immediately** (single-use). Note it
   is deleted in check 1, so a later failure means a fresh review is required.
 - ✅ Checks commit size (AI commits only) against `REVIEWER_MAX_FILES`, `REVIEWER_MAX_RENAMES`
@@ -108,12 +110,61 @@ they disagree):
   (`REVIEWER_EXCLUDED_FILES`) are removed from the count — a lock-file-only stage skips too.
 - ✅ Checks for secrets in staged files
 - ✅ Prints an advisory reminder about reviewer oversight (no prompt — nothing reads stdin)
+- ✅ As its last step, once every check has passed, records the approved message hash for
+  `commit-msg` (see the commit-msg section below). It cannot compare the message itself,
+  because git has not written it yet
 
 **Why both layers:**
 - Layer 2 is the real gate: it is tracked in git, reviewable, and runs the suite
 - Layer 1 is faster feedback, but is untracked and easily disabled without anyone noticing
 - Layer 2 cleans up the approval flag
 - Layer 2 checks secrets (different concern)
+
+### Commit-message hook (runs after Layer 2)
+
+**Location:** `.git/hooks/commit-msg`, installed from `.githooks/commit-msg`
+
+**Why it exists:** git has not written the message when pre-commit runs, so pre-commit cannot
+see it. The reviewer can, because the main agent writes the proposed message to
+`reviewer-commit-message` before the review. The reviewer judges it, may correct it, and its
+flag carries the message's hash. pre-commit cannot compare that hash, so it records it, as its
+last step, in a one-shot file under the git dir (`reviewer-approved-message`). commit-msg
+compares the message about to be committed against it.
+
+**What it does** (read `.githooks/commit-msg` and `.githooks/lib/approval.sh`, not this list,
+if they disagree):
+- ✅ Rejects any message other than the one the reviewer approved. The hash is taken after
+  `git stripspace`, so whitespace git normalises away does not matter, but `#` lines do
+- ✅ Spends the recorded approval on first read, whatever the outcome, so one approval covers
+  one commit attempt. A rejected message goes back through review
+- ✅ Rejects an approval that has expired or was recorded for different staged content
+- ✅ Subject line no longer than 72 characters, counted in characters rather than bytes
+- ✅ Subject is a Conventional Commits subject
+- ✅ `Co-Authored-By: Claude( <model name>)? <noreply@anthropic.com>` trailer present
+- ✅ Reports every violation at once, then rejects the commit
+- ✅ Stops with an error if `.githooks/lib/approval.sh` is missing, rather than skipping the
+  check, so a broken install is not a bypass
+
+pre-commit also discards any recorded approval left by an earlier attempt before it does
+anything else, so a stale one never carries over. A commit that fails after pre-commit has
+spent the flag costs a fresh review.
+
+**Committing:** `git commit -F reviewer-commit-message`, so the bytes committed are the bytes
+reviewed. `-m` with the same text also passes. `git commit -e -F` is rejected unless the edited text is
+byte-identical to the reviewed message, which the `#` lines in the editor's template prevent in
+the normal case.
+
+**What it does not cover:**
+- Merge commits are exempt, detected by `MERGE_HEAD` and never by subject text. The merge's
+  message is git's own, so there is no reviewed message to compare; the hook discards the
+  recorded approval for it. `git revert` never runs `commit-msg`, so reverts are not checked.
+- `USER_COMMIT=1` skips it, as it does `pre-commit`; `git commit --no-verify` skips it too.
+- It is not a defence against an agent that deliberately writes under `.git/`. The recorded
+  approval and `MERGE_HEAD` are ordinary files, the same trust boundary as the flag file and
+  the hooks themselves, so anything able to write them can forge them. It guards against the
+  agent committing a message other than the one the reviewer read — drift and accident —
+  not against someone working to defeat it.
+- Whether a commit is an amend is not checked by anything.
 
 ### Layer 3: Behavioral (AI Instructions)
 
@@ -134,7 +185,9 @@ they disagree):
 The `reviewer-approved` flag is written by the reviewer agent, not the main agent.
 This is the integrity separation: the entity that evaluated the code is the same
 entity that creates the approval token. The main agent's job is to spawn the
-reviewer, wait for it to write the flag, then commit.
+reviewer, wait for it to write the flag, then commit. Before that it writes the proposed commit
+message to `reviewer-commit-message` and stages the files, because the flag names both. It commits
+with `git commit -F reviewer-commit-message`.
 
 ---
 
@@ -145,7 +198,8 @@ Before ANY commit is allowed, all of these checks must pass — **except that th
 (`REVIEWER_TEXT_ONLY_PATTERN` in `.reviewer-config.sh`, with `package-lock.json` and the other
 `REVIEWER_EXCLUDED_FILES` removed from the count first). The hook skips it and so should you;
 see "Text-only commits" in `@docs/configuration/build-and-test.md` for the check to run first.
-Commit size, secret scanning and reviewer approval apply to every commit regardless.
+Commit size, secret scanning and reviewer approval apply to every commit regardless. The
+commit-msg hook then checks the message (item 6).
 
 ### 0. Commit Size (AI commits only — hard block)
 
@@ -213,7 +267,12 @@ npm run test:e2e
 - ❌ **E2E tests would have caught:** Server crashed on startup with "different slug names" error
 
 ### 5. Reviewer Agent Approval
-Spawn reviewer agent to validate changes comply with behavioral requirements.
+Spawn reviewer agent to validate changes comply with behavioral requirements. Stage the files and
+write the proposed message to `reviewer-commit-message` first: the approval names both.
+
+### 6. Commit Message (commit-msg hook)
+Rejects any message other than the one the reviewer approved, and one that breaks the format
+rules. See "Commit-message hook" above.
 
 ---
 
@@ -222,13 +281,13 @@ Spawn reviewer agent to validate changes comply with behavioral requirements.
 ```mermaid
 graph TD
     A[AI makes code changes] --> B[AI reads CLAUDE.md]
-    B --> C[AI knows to spawn reviewer]
-    C --> D[AI spawns reviewer agent]
+    B --> C[AI writes the proposed message to reviewer-commit-message<br/>and stages the files]
+    C --> D[AI spawns reviewer agent<br/>reads the message, may correct it]
     D --> E{Reviewer Decision}
-    E -->|REJECT| F[AI fixes issues]
+    E -->|REJECT| F[AI fixes issues, restages,<br/>updates the message]
     F --> D
-    E -->|APPROVE| G[Reviewer writes approval flag]
-    G --> H[Main agent calls Bash: git commit]
+    E -->|APPROVE| G[Reviewer writes approval flag<br/>staged content + message hash]
+    G --> H[Main agent calls Bash: git commit -F reviewer-commit-message]
     H --> I{PreToolUse Hook}
     I -->|No approval| J[BLOCKED - Exit 1]
     I -->|Expired| J
@@ -242,10 +301,15 @@ graph TD
     N --> Q[Tests, lint, build, secrets<br/>E2E per config]
     O --> Q
     Q -->|Any fail| M
-    Q -->|All pass| P[Commit succeeds]
+    Q -->|All pass| R[Record the approved message hash<br/>not under USER_COMMIT=1]
+    R --> S{commit-msg hook}
+    S -->|Not the approved message,<br/>expired, or bad format| M
+    S -->|Approved message| P[Commit succeeds]
+    S -->|USER_COMMIT=1 or merge| P
 
     style I fill:#fff3cd
     style L fill:#d1ecf1
+    style S fill:#d1ecf1
     style J fill:#f8d7da
     style M fill:#f8d7da
     style P fill:#d4edda
@@ -296,16 +360,17 @@ USER_COMMIT=1 git commit -m "test"
 ### Test 3: Fresh Approval (Should Allow)
 
 ```bash
-# Create approval flag manually (simulating reviewer). The flag is
-# "<timestamp> <index-fingerprint>" — a bare timestamp is rejected as the
-# pre-binding v1 format.
-printf '%s %s' "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)" > reviewer-approved
+# Write the message, then a flag for it (simulating reviewer). The flag is
+# "<timestamp> <index-fingerprint> <message-hash>" — a flag without the message hash is
+# rejected as the pre-message-binding v2 format, a bare timestamp as v1.
+printf '%s\n' "feat: test" "" "Co-Authored-By: Claude <noreply@anthropic.com>" > reviewer-commit-message
+printf '%s %s %s' "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)" "$(bash .githooks/lib/approval.sh message-hash)" > reviewer-approved
 
 # Try commit
-git commit -m "test"
+git commit -F reviewer-commit-message
 
-# Expected output (the tree hash will differ):
-# ✅ Reviewer agent approved (2s ago, tree 6ba6a7851ce9)
+# Expected output (the hashes will differ):
+# ✅ Reviewer agent approved (2s ago, tree 6ba6a7851ce9, message 3f1c0d2a9b7e)
 # [OK] Command validated
 # (pre-commit hook also validates, then deletes flag)
 ```
@@ -315,18 +380,23 @@ git commit -m "test"
 ```bash
 # Create old approval (6 minutes ago)
 FP=$(bash .githooks/lib/approval.sh fingerprint)
-printf '%s %s' "$(($(date +%s) - 360))" "$FP" > reviewer-approved
+MH=$(bash .githooks/lib/approval.sh message-hash)
+printf '%s %s %s' "$(($(date +%s) - 360))" "$FP" "$MH" > reviewer-approved
 # Note: the hook deletes the flag when it rejects, so re-create it for each attempt.
 # Also worth trying:
-#   printf '%s %s' "$(($(date +%s) + 9999))" "$FP"   # future date — rejected; used to
-#                                                     # be accepted indefinitely
+#   printf '%s %s %s' "$(($(date +%s) + 9999))" "$FP" "$MH"   # future date — rejected; used
+#                                                     # to be accepted indefinitely
 #   printf '%s' "$(date +%s)"                        # v1 bare timestamp — rejected
-#   printf '%s %s' "$(date +%s)" "$FP"; git add <any file>   # restaged after approval,
-#                                                     # so the fingerprint no longer
-#                                                     # matches — rejected
+#   printf '%s %s' "$(date +%s)" "$FP"               # v2, no message hash — rejected
+#   printf '%s %s %s' "$(date +%s)" "$FP" "$MH"; git add <any file>   # restaged after
+#                                                     # approval, so the fingerprint no
+#                                                     # longer matches — rejected
+#   edit reviewer-commit-message after hashing it    # message changed after approval —
+#                                                     # accepted by pre-commit, rejected
+#                                                     # by commit-msg
 
 # Try commit
-git commit -m "test"
+git commit -F reviewer-commit-message
 
 # Expected output:
 # ❌ BLOCKED: Reviewer approval expired (360s old)
@@ -393,7 +463,7 @@ See Layer 1 implementation above.
 
 | Check | Enforcement | Timing | Can Bypass |
 |-------|-------------|--------|------------|
-| Reviewer spawning | AI follows CLAUDE.md | Before staging | Forgetfulness |
+| Reviewer spawning | AI follows CLAUDE.md | Before committing | Forgetfulness |
 | Approval validation | Git pre-commit hook | At commit time | `--no-verify` |
 | Expiration check | Git pre-commit hook | At commit time | `--no-verify` |
 
@@ -403,13 +473,15 @@ See Layer 1 implementation above.
 
 | Check | Enforcement | Timing | Can bypass? |
 |-------|-------------|--------|-------------|
-| Reviewer spawning | AI follows CLAUDE.md | Before staging | Yes — behavioural only |
+| Reviewer spawning | AI follows CLAUDE.md | Before committing | Yes — behavioural only |
 | Approval validation | PreToolUse hook | Before git commit starts | Yes — layer may not be installed or live |
 | Expiration check | PreToolUse hook | Before git commit starts | Yes — same |
 | **Approval re-validation** | **Git pre-commit hook** | **At commit time** | **`--no-verify`** |
 | **Full test suite** | **Git pre-commit hook** | **At commit time** | **`--no-verify`** |
 | **Commit size cap** | **Git pre-commit hook** | **At commit time** | **`--no-verify`** |
 | **Secrets check** | **Git pre-commit hook** | **At commit time** | **`--no-verify`** |
+| **Approved message** | **Git commit-msg hook** | **At commit time** | **`--no-verify`** |
+| **Message format** | **Git commit-msg hook** | **At commit time** | **`--no-verify`** |
 
 **Nothing here is unbypassable.** `--no-verify` skips every git hook and is already
 auto-approved by `Bash(git commit*)` / `Bash(git commit:*)`, so there is no permission
@@ -432,14 +504,15 @@ installed and exiting 2.
 - PreToolUse hook: runs before tool execution, and blocks only when it exits 2 *and* its
   registered command does not swallow the code. A wrapper ending in `|| true` disables it
   entirely — check `.claude/settings.json` before assuming this layer is live.
-- Git hook: bypassable with `git commit --no-verify`
+- Git hooks (pre-commit and commit-msg): bypassable with `git commit --no-verify`
 - **`--no-verify` is already auto-approved.** `.claude/settings.json` allows
   `Bash(git commit*)` and `.claude/settings.local.json` allows `Bash(git commit:*)` —
   both are prefix wildcards that match it. There is no permission barrier here.
 
-So the honest description is a single enforced layer: the pre-commit hook, requiring a
-fresh reviewer-written flag, capping commit size, and failing on the test suite —
-bypassable with `--no-verify`.
+So the honest description is a single enforced layer: the git hooks. pre-commit requires a
+fresh reviewer-written flag, caps commit size, and fails on the test suite. commit-msg requires
+the message to be the one the reviewer approved, and well formed. All of it is bypassable with
+`--no-verify`.
 
 ### What if approval file is corrupted?
 
@@ -469,8 +542,10 @@ valid-looking timestamp. One regex, two consumption paths.
 ### "Command validated" but commit still blocked
 
 - PreToolUse hook passed (approval valid)
-- Git pre-commit hook failed (different check)
-- Check git pre-commit hook output for details
+- A git hook failed on a different check: pre-commit (size, suite, secrets) or commit-msg (not
+  the message the reviewer approved, or a format problem)
+- Check the git hook output for details. A commit-msg rejection costs a fresh review, because
+  pre-commit has already spent the flag
 
 ### "Reviewer agent approved (Xs ago, tree ...)" but commit blocked later
 
@@ -510,10 +585,15 @@ valid-looking timestamp. One regex, two consumption paths.
   mean a flag is only ever valid for one exact staged state. A captured or reused flag
   stops working the moment anything is staged or unstaged, which is the realistic
   failure mode this defends against: an approval issued for one diff authorising another.
+- **A forged flag must also carry the hash of the message it covers**, and commit-msg refuses
+  any other message. Like the fingerprint this is computable by anyone who can read the
+  repo, so it defends against drift — an approval for one message authorising another —
+  not against a determined forger. The same holds for the one-shot file pre-commit leaves
+  for commit-msg, and for `MERGE_HEAD`, which exempts a merge from the message check.
 - A rejected flag is deleted, so it cannot be silently retried. That is all deletion
   buys; anything able to write a forged flag can write another.
 - Both layers run the same validation, so a forgery cannot pass one and fail the other.
-  Only the pre-commit hook and the shared script are tracked in git
+  Only the pre-commit hook, the commit-msg hook and the shared script are tracked in git.
 
 ### What if malicious code modifies hook-handler.cjs?
 
@@ -571,6 +651,7 @@ This would make the workflow fully automatic, but requires IPC between hook and 
 
 **What this system actually ensures — one enforced layer:**
 - ✅ A commit without a fresh reviewer-written approval flag fails at the pre-commit hook
+- ✅ A commit whose message is not the one the reviewer approved fails at the commit-msg hook
 - ✅ The approval token is written by the reviewer, never self-approved by the main agent
 - ✅ The full suite runs at commit time (except on a text-only staged set, where neither the hook nor the reviewer runs it); the reviewer's own run is not trusted
 - ✅ Clear, actionable error messages guide the user
