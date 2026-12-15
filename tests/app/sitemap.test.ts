@@ -21,6 +21,25 @@ describe('sitemap', () => {
     expect(revalidate).toBe(3600)
   })
 
+  it('lists URLs on the public site whatever NEXT_PUBLIC_SITE_URL says', async () => {
+    // Pantheon has it set to the pre-migration host. A sitemap on one host listing another
+    // host's URLs is rejected by search engines.
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://next.jazzsequence.com')
+    vi.resetModules()
+    const { default: freshSitemap } = await import('@/app/sitemap')
+    const client = await import('@/lib/wordpress/client')
+    vi.mocked(client.fetchPostsWithPagination).mockResolvedValue({
+      data: [{ slug: 'hello', modified: '2026-01-01T00:00:00' }],
+      totalPages: 1, page: 1, perPage: 100, total: 1,
+    } as never)
+
+    const urls = (await freshSitemap()).map((entry) => entry.url)
+
+    expect(urls).toContain(`${BASE_URL}/posts/hello`)
+    expect(urls.filter((u) => !u.startsWith(BASE_URL))).toEqual([])
+    vi.unstubAllEnvs()
+  })
+
   it('should include static routes', async () => {
     mockFetch.mockResolvedValue({ data: [], totalPages: 1, page: 1, perPage: 100, total: 0 })
 

@@ -1,10 +1,9 @@
 import { MetadataRoute } from 'next'
-
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://jazzsequence.com'
+import { PUBLIC_SITE_ORIGIN } from '@/lib/wordpress/config'
 
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: { userAgent: '*', allow: '/', disallow: ['/api/', '/style-guide'] },
-    sitemap: `${BASE_URL}/sitemap.xml`,
+    sitemap: `${PUBLIC_SITE_ORIGIN}/sitemap.xml`,
   }
 }
