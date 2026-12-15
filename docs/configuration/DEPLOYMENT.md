@@ -817,7 +817,9 @@ See [Pantheon GitHub Application docs](https://docs.pantheon.io/github-applicati
 
 ## OG Image URL Configuration
 
-OG image URLs are set as absolute URLs via `OG_IMAGE_URL` in `src/lib/utils/og.ts` using `NEXT_PUBLIC_SITE_URL ?? https://next.jazzsequence.com`, preventing `metadataBase` domain mismatch.
+OG image URLs are set as absolute URLs via `OG_IMAGE_URL` in `src/lib/utils/og.ts`, built from `PUBLIC_SITE_ORIGIN` (the public site's own address, a constant in `src/lib/wordpress/config.ts`), so they match `metadataBase`. No environment variable overrides it, and `NEXT_PUBLIC_SITE_URL` is not read.
+
+This only holds once the public host serves this app: a build promoted to an environment before then would publish `jazzsequence.com` URLs for a site that still answers elsewhere. Promote to Live after the DNS move, not before.
 
 ## Last Updated
 2026-04-03
