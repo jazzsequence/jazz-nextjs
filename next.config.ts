@@ -35,6 +35,14 @@ const wpUploadPatterns: RemotePattern[] = [
     : [{ protocol: "https" as const, hostname: PUBLIC_SITE_HOST, pathname: WP_UPLOADS_PATH }]),
 ];
 
+// What a fediverse server sends for an actor: `application/activity+json`, or `application/ld+json`
+// with the ActivityStreams profile. A browser, a feed reader and curl send neither.
+const ACTIVITYPUB_ACCEPT: RouteHas = {
+  type: "header",
+  key: "accept",
+  value: ".*(activity\\+json|ld\\+json).*",
+};
+
 // WordPress login/admin entry points. They live on the backend, never in this app.
 const WP_LOGIN_FILES = ["wp-login.php", "wp-signup.php", "wp-activate.php", "wp-register.php"];
 
@@ -86,7 +94,41 @@ const nextConfig: NextConfig = {
         ],
       },
 
+      // The actor id /?author=N answers ActivityPub JSON to a fediverse server and the home page
+      // to a browser. The home page matches the TTL rule above, so this one comes after it (a
+      // later rule wins for the same key) and keeps the edge from caching either variant.
+      {
+        source: "/",
+        has: [{ type: "query", key: "author" }],
+        headers: [
+          { key: "Surrogate-Control", value: "no-store" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
     ];
+  },
+
+  // ActivityPub actor URLs that are also web pages. `/@name` (the profile) and `/?author=N` (the
+  // actor id) are ordinary URLs a person visits, so a route handler cannot own them; only the
+  // Accept header says a fediverse server is asking. beforeFiles runs before the filesystem, so the
+  // page at the same URL does not answer first. Host and Accept reach the route unchanged, which is
+  // what lets the proxy tell the backend which host the request came in on.
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/@:name",
+          has: [ACTIVITYPUB_ACCEPT],
+          destination: "/activitypub/profile/:name",
+        },
+        {
+          source: "/",
+          // Digits only: the captured id is placed into a backend URL.
+          has: [ACTIVITYPUB_ACCEPT, { type: "query", key: "author", value: "(?<author>\\d{1,10})" }],
+          destination: "/activitypub/author/:author",
+        },
+      ],
+    };
   },
 
   // Send WordPress login/admin paths to the WordPress backend.
@@ -125,6 +167,14 @@ const nextConfig: NextConfig = {
       toBackend(`/:path+/feed/:type(${FEED_TYPES})`, "/:path+/feed/:type/"),
       // The older query-string form, /?feed=rss2, which feed readers still hold.
       toBackend("/", "/?feed=:feed", [{ type: "query", key: "feed", value: "(?<feed>.+)" }]),
+      // A person following a profile link lands on the site, as WordPress did. ActivityPub requests
+      // are excluded so they fall through to the rewrite. Not backend-bound, so no host guard.
+      {
+        source: "/@:name",
+        destination: "/",
+        permanent: false,
+        missing: [ACTIVITYPUB_ACCEPT],
+      },
     ];
   },
 

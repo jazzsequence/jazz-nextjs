@@ -64,6 +64,50 @@ test.describe('ActivityPub through this app', () => {
     })
   })
 
+  // The actor's own URLs are also web URLs: /@name is a profile link and /?author=0 is, to a
+  // browser, the home page. Which one answers depends on the Accept header.
+  test.describe('the actor at /@name and /?author=0', () => {
+    for (const path of ['/@jazzsequence', '/?author=0']) {
+      test(`${path} serves the actor to a fediverse server`, async ({ baseURL }) => {
+        const response = await request(baseURL, path, { headers: { accept: ACTIVITY } })
+
+        expect(response.status).toBe(200)
+        expect(response.headers.get('content-type')).toMatch(/application\/(activity|ld)\+json/)
+        const actor = await response.json()
+        expect(actor.type).toBe('Person')
+        expect(actor.preferredUsername).toBe('jazzsequence')
+      })
+
+      test(`${path} is never edge-cached`, async ({ baseURL }) => {
+        // One URL answers JSON and HTML, so a year-long edge TTL would serve one to the other.
+        const response = await request(baseURL, path, { headers: { accept: ACTIVITY } })
+
+        expect(response.headers.get('surrogate-control') ?? '').not.toMatch(/max-age=31536000/)
+        expect(response.headers.get('cache-control') ?? '').not.toMatch(/s-maxage=31536000/)
+      })
+    }
+
+    test('/@jazzsequence sends a browser to the home page', async ({ baseURL }) => {
+      const response = await request(baseURL, '/@jazzsequence', { headers: { accept: 'text/html' } })
+
+      expect(response.status).toBe(307)
+      expect(new URL(response.headers.get('location')!, 'http://x').pathname).toBe('/')
+    })
+
+    test('/?author=0 still serves the home page to a browser', async ({ baseURL }) => {
+      const response = await request(baseURL, '/?author=0', { headers: { accept: 'text/html' } })
+
+      expect(response.status).toBe(200)
+      expect(response.headers.get('content-type')).toMatch(/text\/html/)
+    })
+
+    test('a non-numeric author is not rewritten, so it never reaches the backend path', async ({ baseURL }) => {
+      const response = await request(baseURL, '/?author=abc', { headers: { accept: ACTIVITY } })
+
+      expect(response.headers.get('content-type') ?? '').not.toMatch(/activity\+json/)
+    })
+  })
+
   test.describe('/wp-json/activitypub', () => {
     test('serves the actor outbox', async ({ baseURL }) => {
       const response = await request(baseURL, '/wp-json/activitypub/1.0/actors/0/outbox', {

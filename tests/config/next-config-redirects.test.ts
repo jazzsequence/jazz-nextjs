@@ -124,7 +124,11 @@ describe('next.config.ts redirects()', () => {
       // During cutover this app can answer on the same host WORDPRESS_BASE_URL names. Without the
       // guard /wp-admin would redirect to itself forever.
       const rules = await loadRedirects({ base: 'https://app.jazzsequence.com' })
-      for (const rule of rules) {
+      // Only rules that leave for the backend can loop; the ones that stay on this app (the
+      // /@name redirect to the home page) have nothing to guard against.
+      const toBackend = rules.filter((r) => r.destination.startsWith('https://app.jazzsequence.com'))
+      expect(toBackend.length).toBeGreaterThan(0)
+      for (const rule of toBackend) {
         expect(rule.missing, rule.source).toEqual([
           { type: 'host', value: 'app\\.jazzsequence\\.com' },
         ])

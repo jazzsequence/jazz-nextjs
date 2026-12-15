@@ -94,4 +94,23 @@ describe('next.config.ts headers()', () => {
       },
     )
   })
+
+  // `/?author=0` is the actor's id, so it answers ActivityPub JSON to a fediverse server and the
+  // home page to a browser at one URL. The home page matches the page TTL above, so the author
+  // form needs its own rule, after it, or the edge would cache whichever variant arrives first.
+  describe('the actor id /?author=N', () => {
+    it('is never edge-cached, and the rule comes after the page TTL so it wins', async () => {
+      const headers = await nextConfig.headers!()
+      const ttlIndex = headers.findIndex(h => h.headers.some(h => h.key === 'Surrogate-Control' && h.value !== 'no-store'))
+      const rule = headers.find(h => h.source === '/' && h.has?.some(m => m.type === 'query' && m.key === 'author'))
+      expect(rule).toBeDefined()
+      expect(headers.indexOf(rule!)).toBeGreaterThan(ttlIndex)
+      expect(rule!.headers).toEqual(
+        expect.arrayContaining([
+          { key: 'Surrogate-Control', value: 'no-store' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ]),
+      )
+    })
+  })
 })
