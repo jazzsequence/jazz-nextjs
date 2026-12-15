@@ -29,6 +29,26 @@ Only proceed if no queued messages.
 
 ---
 
+## Step 1 — Read the proposed commit message
+
+The main agent writes the message it intends to commit to `reviewer-commit-message` in the
+project root (gitignored) **before** it spawns you. Read it.
+
+- **Missing or empty:** respond `❌ BLOCKED — no proposed commit message` and do not write the
+  approval flag. The approval binds a message, so there is nothing to approve.
+- **Judge it** under items 15, 17 and 18.
+- **Correct it** if it needs it: rewrite `reviewer-commit-message` with `Write` and say in your
+  report what you changed and why. The commit is made with
+  `git commit -F reviewer-commit-message`, so the file as you leave it is exactly the message
+  that is committed. Do not use the message file for anything else.
+- **Do not edit the file after you compute the hash** (see the approval protocol). The
+  `commit-msg` hook rejects any message other than the one the flag names.
+
+For a merge commit the message is git's own. Write it to the file anyway so the flag has a hash;
+`commit-msg` exempts the merge itself.
+
+---
+
 ## Section A — Always run
 
 These checks apply to every commit, except that items 1-4 are skipped when **every**
@@ -96,9 +116,9 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
 
 ### Git practices
 
-15. Commit subject line ≤ 72 characters — **enforced by the `commit-msg` hook.** The
-    reviewer runs before the message exists, so there is nothing to count. Report
-    `⏭️ 15: deferred to the commit-msg hook`
+15. Commit subject line ≤ 72 characters — count the subject of the proposed message
+    (GitHub truncates beyond this). The `commit-msg` hook enforces the same limit on the
+    message actually committed
 16. Commit size is within the limits set in `.reviewer-config.sh`
     - `REVIEWER_MAX_FILES` — changed files, excluding the lock files matched by
       `REVIEWER_EXCLUDED_FILES`
@@ -116,14 +136,13 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
       and review that — the conflict resolutions — against the caps' intent. If that
       set contains authored work unrelated to the merge, block it: a merge commit is
       the one place the size caps cannot catch smuggled changes
-17. Co-author trailer — **enforced by the `commit-msg` hook**, which accepts
-    `Co-Authored-By: Claude( <model name>)? <noreply@anthropic.com>` and rejects any other
-    address. Report `⏭️ 17: deferred to the commit-msg hook`
-18. Commit message form — **enforced by the `commit-msg` hook**, which requires a
-    Conventional Commits subject (`type(scope)!: description`). Report
-    `⏭️ 18: deferred to the commit-msg hook`. The hook checks structure only: nothing
-    checks that the message is clear and descriptive, because the reviewer runs before the
-    message exists and a script cannot judge it
+17. Co-author trailer present in the proposed message and matching
+    `Co-Authored-By: Claude( <model name>)? <noreply@anthropic.com>`. The `commit-msg` hook
+    enforces the same pattern
+18. The proposed message is a Conventional Commits subject (`type(scope)!: description`), is
+    clear, and says accurately what is staged. This is a judgement, so it is yours to make:
+    **correct the message rather than blocking** when it can be fixed (see Step 1). The hook
+    enforces only the form
 19. No amended commits (new commits only) — **not enforced by any hook.** An amend is not
     visible in the index, so the reviewer cannot determine it. Report
     `⏭️ 19: not mechanically enforced`, never `✅`
@@ -237,18 +256,20 @@ If the condition does not apply, output `⏭️ N: [condition not met]`.
 
 All items in Section A must pass. All applicable Section B items must pass.
 
-1. Run: `Bash({ command: 'printf "%s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)"' })`
-2. Write the approval flag, as your **last** action:
+1. Finish any correction to `reviewer-commit-message` first.
+2. Run: `Bash({ command: 'printf "%s %s %s" "$(date +%s)" "$(bash .githooks/lib/approval.sh fingerprint)" "$(bash .githooks/lib/approval.sh message-hash)"' })`
+3. Write the approval flag, as your **last** action:
    ```
    Write({
      file_path: "/Users/chris.reynolds/git/jazz-nextjs/reviewer-approved",
-     content: "<timestamp> <fingerprint>"
+     content: "<timestamp> <fingerprint> <message-hash>"
    })
    ```
-   The fingerprint binds the approval to the exact staged content. Write it last —
-   staging or unstaging anything afterwards invalidates it. A bare timestamp is
-   rejected as the pre-binding v1 format.
-3. Respond: `✅ APPROVED — approval flag written. Main agent may now stage and commit.`
+   The fingerprint binds the approval to the exact staged content and the message hash binds
+   it to the exact message. Write it last — staging or unstaging anything, or changing the
+   message file, afterwards invalidates it. A flag without a message hash is rejected as the
+   pre-message-binding v2 format, and a bare timestamp as v1.
+4. Respond: `✅ APPROVED — approval flag written. Main agent may now commit with `git commit -F reviewer-commit-message`.`
 
 **Only the reviewer agent writes `reviewer-approved`. The main agent must not write it.**
 The integrity of the two-factor system depends on this separation.
