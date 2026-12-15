@@ -42,6 +42,14 @@ test.describe('Pantheon deployment', () => {
     expect(homepage).toMatch(/href="\/posts\/[^"]+"/)
   })
 
+  // A production build resolves the file-based OG image against metadataBase; the dev server the
+  // local group runs against uses its own origin, so only a deployed build shows what crawlers
+  // get. The site's address is a constant, so the environment's NEXT_PUBLIC_SITE_URL (set to the
+  // pre-migration next.jazzsequence.com on Pantheon) must not reach it.
+  test('the homepage names the public site in og:image', () => {
+    expect(homepage).toMatch(/property="og:image" content="https:\/\/jazzsequence\.com\/opengraph-image/)
+  })
+
   // Linux sharp is a native binary, so a green local run says nothing about the one that ships.
   test('the image optimizer transcodes an image on the deployed runtime', async ({ api }) => {
     const match = homepage.match(/(?:src|srcset)="(\/_next\/image\?[^"\s]+)/)
