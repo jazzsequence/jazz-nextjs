@@ -78,7 +78,7 @@ so must you. Do not run tests on such a commit.`
 **Why two-layer enforcement works:**
 
 **Layer 1 - Manual Oversight (Reviewer Agent) - RUNS FIRST:**
-- Spawned BEFORE staging/committing
+- Spawned AFTER staging and BEFORE committing: the flag names the staged content, so staging or unstaging after the review invalidates it
 - Runs unit tests, lint and build — skipped for a text-only staged set, exactly as the hook skips them. It does **not** run E2E: the hook runs it and gates, so running it here only doubles a multi-minute suite (checklist item 4 is reported as deferred). See `docs/REVIEWER_CHECKLIST.md` for the full item list
 - Comprehensive review of ALL rules
 - Checks documentation updates, TDD methodology, file organization, license compatibility
@@ -110,15 +110,15 @@ Section A items run on every commit, except items 1-4 (unit, lint, build, E2E), 
 
 **CRITICAL WORKFLOW:**
 1. Make changes (edit files, write code)
-2. Spawn reviewer agent BEFORE staging (reviewer runs tests/lint)
-3. Reviewer evaluates — if APPROVE, reviewer writes the approval flag itself
-4. If reviewer says REJECT, fix violations and spawn reviewer again
-5. NOW stage files with git add (only after reviewer has written the flag)
+2. Write the message you intend to commit to `reviewer-commit-message`
+3. Stage the files with git add — the approval is for exactly what is staged
+4. Spawn reviewer agent (reviewer runs tests/lint, reads and may correct the message)
+5. Reviewer evaluates — if APPROVE, reviewer writes the approval flag itself. If it says REJECT, fix violations, restage and spawn it again
 6. Commit with `git commit -F reviewer-commit-message` — pre-commit validates the flag exists and is fresh, and commit-msg checks the message is the one the reviewer approved
 7. If approval expired, or the staged content changed after review, get a fresh reviewer approval
 
 **CRITICAL RULES:**
-- Never stage files before the reviewer agent has approved
+- Never stage or unstage anything after the reviewer has approved, and never edit `reviewer-commit-message` after it has approved: either invalidates the approval
 - Never commit without APPROVE + flag written by the reviewer agent
 - **NEVER write reviewer-approved yourself** — only the reviewer agent may write it
 - **NEVER use `USER_COMMIT=1`** — this bypass exists for the human to use on their own commits, not for the AI agent. If an AI-generated commit is blocked by size or reviewer checks, fix the root cause: split the commit or get reviewer approval.
@@ -136,7 +136,7 @@ user in chat at every step. The user watches the conversation to verify the revi
 process is genuine — your visible actions are the audit trail.
 
 Main agent: state what you are about to commit, why you are spawning the reviewer,
-and that you are waiting for reviewer approval before staging.
+and that you are waiting for reviewer approval before committing.
 
 Reviewer agent: state which tests you ran, what you checked, your APPROVE/REJECT
 verdict with specific findings, and confirm explicitly that you wrote (or did not

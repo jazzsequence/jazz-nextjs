@@ -29,13 +29,17 @@ User Request
     ↓
 Main Agent writes code
     ↓
+Main Agent writes the proposed message to reviewer-commit-message, and stages the files
+    ↓
 Main Agent spawns Reviewer Agent ← Uses Claude Code's Agent tool
     ↓
-Reviewer runs tests/lint/checks
+Reviewer runs tests/lint/checks, reads the proposed message and may correct it
     ↓
 Reviewer returns APPROVE/REJECT
     ↓
 Reviewer Agent writes approval flag ← Uses Write tool (never the main agent)
+    ↓
+Main Agent commits with git commit -F reviewer-commit-message
     ↓
 git commit triggers PreToolUse hook (Layer 1)
     ↓
@@ -43,29 +47,35 @@ Hook validates approval (blocks if missing/expired)
     ↓
 git commit triggers pre-commit hook (Layer 2)
     ↓
-Hook re-validates and deletes flag
+Hook re-validates, deletes the flag, runs the suite, and records the approved message hash
+    ↓
+git commit triggers commit-msg hook
+    ↓
+Hook rejects any message other than the approved one, or one that breaks the format rules
     ↓
 Commit allowed/blocked
 ```
 
 ## Step-by-Step Setup
 
-### Step 1: Install the Pre-Commit Hook
+### Step 1: Install the Git Hooks
 
-The hook lives in the repo at **`.githooks/pre-commit`**. Install it with:
+The hooks live in the repo at **`.githooks/pre-commit`** and **`.githooks/commit-msg`**.
+Install them with:
 
 ```bash
 ./.githooks/install.sh
 ```
 
-That copies it to `.git/hooks/pre-commit` and marks it executable. The copy is a
-snapshot — if you edit `.githooks/pre-commit`, re-run `install.sh` or the installed hook
+That copies each to `.git/hooks/` and marks it executable. The copies are a
+snapshot — if you edit anything in `.githooks/`, re-run `install.sh` or the installed hook
 silently diverges.
 
 Re-running is safe. `install.sh` records what it installed in `.reviewer-manifest`, so it
 can tell an installed copy that is unchanged since install from one edited by hand. The
 first kind is updated; the second is preserved with a diff and needs `--force`, which
-backs it up to `.git/hooks/pre-commit.bak` first. A first run on a project that predates
+backs it up to `.git/hooks/<hook>.bak` first. Each hook is judged on its own, so a
+customised hook is preserved without stopping the others from being installed. A first run on a project that predates
 the manifest needs no flags — the existing hook is backed up and replaced.
 
 `./.githooks/install.sh --check` reports the status without changing anything.
@@ -153,7 +163,7 @@ proceed. The handler exits 2 on its block paths for the same reason.
 Read the handler for its behaviour rather than a copy here.
 
 > **Neither of these two files is in this repository.** `.claude/` is gitignored
-> (`.gitignore:45`), and `./.githooks/install.sh` installs *only* the pre-commit hook —
+> (`.gitignore:45`), and `./.githooks/install.sh` installs *only* the git hooks (pre-commit and commit-msg) —
 > it does not create `.claude/settings.json` or `hook-handler.cjs`. They come from the
 > upstream installer at
 > [`jazzsequence/claude-code-reviewer`](https://github.com/jazzsequence/claude-code-reviewer).
@@ -176,17 +186,21 @@ Create `AGENTS.md` or add to `CLAUDE.md`:
 
 **REQUIRED before EVERY commit of AI-generated code:**
 
-1. Spawn reviewer agent using Claude Code's Agent tool
-2. Get APPROVE decision from agent
-3. Reviewer agent writes the approval flag
-4. Commit within `REVIEWER_APPROVAL_TIMEOUT`, without restaging
+1. Write the message you intend to commit to `reviewer-commit-message` (gitignored)
+2. Stage the files — the approval is for exactly what is staged
+3. Spawn reviewer agent using Claude Code's Agent tool; it reads the message and may correct it
+4. Get APPROVE decision from agent
+5. Reviewer agent writes the approval flag, naming the staged content and the message
+6. Commit within `REVIEWER_APPROVAL_TIMEOUT` with `git commit -F reviewer-commit-message`,
+   without restaging or editing the message
 
 ### Reviewer Agent Prompt Template
 
 Use this prompt when spawning the reviewer:
 
 \`\`\`
-Review my uncommitted changes for compliance with project standards.
+Review my staged changes for compliance with project standards. My proposed commit
+message is in reviewer-commit-message: judge it, and correct it there if it needs it.
 
 Check all requirements:
 
@@ -214,9 +228,11 @@ SECURITY:
 
 GIT PRACTICES:
 13. Incremental commits?
-14. Clear commit messages?
+14. Proposed commit message: Conventional Commits subject of at most 72 characters, a
+    Co-Authored-By trailer, and clear and accurate about what is staged?
 
-If APPROVE: Say "APPROVED - I will create the approval flag"
+If APPROVE: Say "APPROVED - I will create the approval flag", naming the staged content and
+the message
 If REJECT: List violations and fixes needed
 \`\`\`
 
@@ -264,11 +280,13 @@ Make a small change to a file, spawn a reviewer agent to approve it, then commit
 
 Expected flow:
 1. Claude makes change
-2. Claude spawns reviewer agent
-3. Reviewer returns "APPROVED - I will create the approval flag"
-4. The reviewer agent writes `reviewer-approved` (project root) with a timestamp and a fingerprint of the staged index, so the approval cannot authorise a different set of changes
-5. Claude runs `git add` and `git commit`
-6. Pre-commit hook validates flag and allows commit
+2. Claude writes the message it intends to commit to `reviewer-commit-message` (project root, gitignored)
+3. Claude stages the files with `git add`
+4. Claude spawns reviewer agent, which reads that message, judges it and may correct it
+5. Reviewer returns "APPROVED - I will create the approval flag"
+6. The reviewer agent writes `reviewer-approved` (project root) with a timestamp, a fingerprint of the staged index and a hash of the message, so the approval cannot authorise a different set of changes or a different message
+7. Claude runs `git commit -F reviewer-commit-message`
+8. Pre-commit hook validates the flag, and the commit-msg hook checks the message is the one the reviewer approved
 
 ### Step 5: Document in README (Optional)
 
@@ -319,9 +337,9 @@ See @docs/REVIEWER_WORKFLOW.md for the authoritative description of what each la
 
 **Solution:**
 ```bash
-# Verify hook is installed and executable
-ls -la .git/hooks/pre-commit
-# Should show: -rwxr-xr-x (executable)
+# Verify both hooks are installed and executable
+ls -la .git/hooks/pre-commit .git/hooks/commit-msg
+# Should show: -rwxr-xr-x (executable) for each
 
 # Reinstall if needed
 ./.githooks/install.sh
@@ -349,11 +367,11 @@ From scratch, in a new repository:
 
 ```bash
 # 1. Create hook directory and files
-mkdir -p .githooks
-# (paste pre-commit and install.sh contents from Step 1)
+mkdir -p .githooks/lib
+# (copy pre-commit, commit-msg, install.sh and lib/approval.sh from this repo's .githooks/)
 
 # 2. Make executable
-chmod +x .githooks/*.sh .githooks/pre-commit
+chmod +x .githooks/install.sh .githooks/pre-commit .githooks/commit-msg
 
 # 3. Install hook
 ./.githooks/install.sh

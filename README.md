@@ -203,7 +203,7 @@ jazz-nextjs/
 │   └── playwright.config.ts
 ├── docs/                    # Project documentation
 ├── .claude/                 # Reviewer workflow enforcement hooks
-├── .githooks/               # Pre-commit hook source (install via .githooks/install.sh)
+├── .githooks/               # Git hook sources: pre-commit, commit-msg (install via .githooks/install.sh)
 └── CLAUDE.md                # Development standards and workflow
 ```
 
