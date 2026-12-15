@@ -96,7 +96,9 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
 
 ### Git practices
 
-15. Commit subject line ≤ 72 characters (count before reporting — GitHub truncates beyond this)
+15. Commit subject line ≤ 72 characters — **enforced by the `commit-msg` hook.** The
+    reviewer runs before the message exists, so there is nothing to count. Report
+    `⏭️ 15: deferred to the commit-msg hook`
 16. Commit size is within the limits set in `.reviewer-config.sh`
     - `REVIEWER_MAX_FILES` — changed files, excluding the lock files matched by
       `REVIEWER_EXCLUDED_FILES`
@@ -114,9 +116,17 @@ needed on the unchanged staged set; that is the main agent's follow-up, not part
       and review that — the conflict resolutions — against the caps' intent. If that
       set contains authored work unrelated to the merge, block it: a merge commit is
       the one place the size caps cannot catch smuggled changes
-17. Co-author line present: `Co-Authored-By: Claude <noreply@anthropic.com>`
-18. Commit message is clear and descriptive
-19. No amended commits (new commits only)
+17. Co-author trailer — **enforced by the `commit-msg` hook**, which accepts
+    `Co-Authored-By: Claude( <model name>)? <noreply@anthropic.com>` and rejects any other
+    address. Report `⏭️ 17: deferred to the commit-msg hook`
+18. Commit message form — **enforced by the `commit-msg` hook**, which requires a
+    Conventional Commits subject (`type(scope)!: description`). Report
+    `⏭️ 18: deferred to the commit-msg hook`. The hook checks structure only: nothing
+    checks that the message is clear and descriptive, because the reviewer runs before the
+    message exists and a script cannot judge it
+19. No amended commits (new commits only) — **not enforced by any hook.** An amend is not
+    visible in the index, so the reviewer cannot determine it. Report
+    `⏭️ 19: not mechanically enforced`, never `✅`
 
 ### Documentation
 

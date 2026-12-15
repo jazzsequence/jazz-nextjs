@@ -60,7 +60,9 @@ git commit -m "feat: add new feature
 Co-Authored-By: Claude <noreply@anthropic.com>"
 ```
 
-**Note**: Use `noreply@anthropic.com` — not `claude@anthropic.com` or `claude-flow@anthropic.com`. The reviewer checklist rejects the others.
+**Note**: Use `noreply@anthropic.com` — not `claude@anthropic.com` or `claude-flow@anthropic.com`. The `commit-msg` hook rejects the others. A model name after `Claude` is accepted (`Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`), so use whatever attribution line the session gives you.
+
+The `commit-msg` hook (`.githooks/commit-msg`, installed by `./.githooks/install.sh`) also rejects a subject over 72 characters and one that is not a Conventional Commits subject. Merge commits are exempt, and `USER_COMMIT=1` skips it, as it does `pre-commit`. `git revert` never runs `commit-msg`, so a revert is not checked.
 
 ### Commit Message Format
 
