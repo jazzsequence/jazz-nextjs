@@ -71,6 +71,15 @@ export const WORDPRESS_HOSTNAME = new URL(WORDPRESS_ORIGIN).hostname
  */
 export const PUBLIC_SITE_HOSTNAME = 'jazzsequence.com'
 
+/**
+ * What the site calls itself in canonical URLs, the sitemap, robots.txt, JSON-LD and og:image.
+ * A fact about the site, deliberately not an env var: it was one (NEXT_PUBLIC_SITE_URL), and the
+ * value set on Pantheon before the migration, next.jazzsequence.com, made every one of those
+ * name a host that is not the public site. The sitemap is the one that breaks outright, because
+ * a sitemap listing another host's URLs is rejected.
+ */
+export const PUBLIC_SITE_ORIGIN = `https://${PUBLIC_SITE_HOSTNAME}`
+
 /** Every host WordPress may write an internal link with: the backend and the public site. */
 export const WORDPRESS_LINK_HOSTNAMES: string[] = Array.from(
   new Set([WORDPRESS_HOSTNAME, PUBLIC_SITE_HOSTNAME]),
