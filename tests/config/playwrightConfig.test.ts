@@ -30,6 +30,27 @@ describe('playwright config traces', () => {
   })
 })
 
+describe('playwright config target', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  // NEXT_PUBLIC_SITE_URL names the public site, which is a deployed host. If it ever lands in a
+  // local .env, `npm run test:e2e` must still test the local server, not that deployment.
+  it('tests the local server when only NEXT_PUBLIC_SITE_URL is set', async () => {
+    vi.stubEnv('BASE_URL', '')
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://jazzsequence.com')
+    const config = await loadConfig()
+    expect(config.use?.baseURL).toBe('http://localhost:3001')
+  })
+
+  it('tests BASE_URL when it is set', async () => {
+    vi.stubEnv('BASE_URL', 'https://dev-jazz-nextjs15.pantheonsite.io')
+    const config = await loadConfig()
+    expect(config.use?.baseURL).toBe('https://dev-jazz-nextjs15.pantheonsite.io')
+  })
+})
+
 describe('playwright config workers', () => {
   afterEach(() => {
     vi.unstubAllEnvs()

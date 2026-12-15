@@ -131,6 +131,8 @@ Things a migrator needs to know:
 
 WordPress keeps writing links, menu items and stored image URLs with the public host (`WP_HOME`, `jazzsequence.com`) after the backend moves to another host. A link on either host therefore belongs to this site. `WORDPRESS_LINK_HOSTNAMES` in `config.ts` is the de-duplicated pair of the backend host and `PUBLIC_SITE_HOSTNAME`, and both the menu transform and `PostContent`'s link rewriting match against it. The public host is the site's identity, not the backend, so it is a constant and not read from the environment.
 
+`PUBLIC_SITE_ORIGIN` (`https://` plus that host) is what the site calls itself in `robots.txt`, the sitemap, canonical metadata, JSON-LD and `og:image`. It is a constant for the same reason, and no environment variable overrides it. `NEXT_PUBLIC_SITE_URL` used to drive these and was set to the pre-migration `next.` host on Pantheon, so every one of them named a host that was not the public site, and a sitemap listing another host's URLs is rejected by search engines. The variable is no longer read by the app, so its Pantheon secret has no effect and can be deleted.
+
 ### Menu URLs
 
 `Navigation` is a client component, and environment variables without the `NEXT_PUBLIC_` prefix are not in the browser bundle, so it cannot know the backend host. `fetchMenuItems` therefore resolves each item's URL on the server and returns already-resolved paths. The transform inside `Navigation` is only a fallback for a URL that arrives unresolved.

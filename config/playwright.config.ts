@@ -57,7 +57,7 @@ export default defineConfig({
   /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
   use: {
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: process.env.BASE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3001',
+    baseURL: process.env.BASE_URL || 'http://localhost:3001',
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer
      * Off while a Pantheon bot-bypass token is set: a trace records request headers, so it
      * contains the token, and CI uploads test-results/ and publishes the report to GitHub

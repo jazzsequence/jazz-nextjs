@@ -24,14 +24,13 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-const BASE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://jazzsequence.com';
-// METADATA_BASE is used for metadataBase only — resolves relative og:image URLs.
-// Must point to where the Next.js app lives (next.jazzsequence.com) during the
-// pre-migration period so file-based opengraph-image.tsx resolves to the right host.
-// BASE_URL stays as jazzsequence.com for sitemaps, canonicals, and structured data.
-const METADATA_BASE = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://next.jazzsequence.com';
-
 import { OG_IMAGE_URL } from '@/lib/utils/og';
+import { PUBLIC_SITE_ORIGIN } from '@/lib/wordpress/config';
+
+// One address for metadataBase (which resolves relative og:image URLs), canonicals and the
+// structured data: the public site. It is not read from an env var; see PUBLIC_SITE_ORIGIN.
+const BASE_URL = PUBLIC_SITE_ORIGIN;
+const METADATA_BASE = PUBLIC_SITE_ORIGIN;
 
 export async function generateMetadata(): Promise<Metadata> {
   try {

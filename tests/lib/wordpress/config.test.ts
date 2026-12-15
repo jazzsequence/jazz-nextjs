@@ -134,6 +134,15 @@ describe('hostnames WordPress writes links with', () => {
     expect(PUBLIC_SITE_HOSTNAME).toBe('jazzsequence.com')
   })
 
+  // What the site calls itself in canonical URLs, the sitemap, robots.txt, JSON-LD and og:image.
+  // A fact about the site, not a deployment setting: it moved to an env var once, and the value
+  // set on Pantheon (next.jazzsequence.com) then put the wrong host into every one of them.
+  it('names the public site origin, and does not read it from the environment', async () => {
+    vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://next.jazzsequence.com')
+    const { PUBLIC_SITE_ORIGIN } = await loadConfig({ base: 'app.jazzsequence.com' })
+    expect(PUBLIC_SITE_ORIGIN).toBe('https://jazzsequence.com')
+  })
+
   it('lists the backend and the public site host', async () => {
     const { WORDPRESS_LINK_HOSTNAMES } = await loadConfig({ base: 'app.jazzsequence.com' })
     expect([...WORDPRESS_LINK_HOSTNAMES].sort()).toEqual(['app.jazzsequence.com', 'jazzsequence.com'])
