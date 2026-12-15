@@ -64,4 +64,34 @@ describe('next.config.ts headers()', () => {
     const rule = headers.find(h => h.headers.some(h => h.key === 'Surrogate-Control'))
     expect(rule!.source).toContain('_next')
   })
+
+  // The federation URLs are answered by the proxy and must never be given the year-long page TTL:
+  // webfinger and the inbox are per-request, and /@name serves actor JSON to a fediverse server
+  // and a redirect to a browser from the same URL. The rule's `source` is a regular expression,
+  // so apply it to real paths instead of looking for substrings.
+  describe('which paths get the page TTL', () => {
+    const appliesTo = async (path: string) => {
+      const headers = await nextConfig.headers!()
+      const rule = headers.find(h => h.headers.some(h => h.key === 'Surrogate-Control'))
+      return new RegExp(`^${rule!.source}$`).test(path)
+    }
+
+    it.each([
+      '/.well-known/webfinger',
+      '/.well-known/nodeinfo',
+      '/wp-json/activitypub/1.0/actors/0/inbox',
+      '/@jazzsequence',
+      '/activitypub/profile/jazzsequence',
+      '/activitypub/author/0',
+    ])('does not apply to %s', async (path) => {
+      expect(await appliesTo(path)).toBe(false)
+    })
+
+    it.each(['/', '/posts/hello', '/about', '/category/music', '/games', '/page/2'])(
+      'still applies to the page %s',
+      async (path) => {
+        expect(await appliesTo(path)).toBe(true)
+      },
+    )
+  })
 })

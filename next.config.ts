@@ -62,14 +62,18 @@ const nextConfig: NextConfig = {
   // directly on revalidateTag() / revalidatePath() to clear matching GCDN entries.
   //
   // Excludes: API routes, Next.js internals, the search page (revalidate=0),
-  // the opengraph-image route (force-dynamic), and /wp-content (proxied backend media).
+  // the opengraph-image route (force-dynamic), /wp-content (proxied backend media), and the
+  // federation URLs (webfinger, wp-json/activitypub, /@name and their internal routes).
   async headers() {
     return [
       // ── CDN cache TTL ───────────────────────────────────────────────────────
       {
         // wp-content is excluded: it is proxied backend media (app/wp-content/uploads), not an HTML page,
         // so it keeps the backend's own cache headers instead of a one-year edge TTL.
-        source: "/((?!api|_next|search|opengraph-image|wp-content).*)",
+        // So are the ActivityPub URLs the proxy answers (.well-known, wp-json/activitypub, /@name
+        // and the internal activitypub/* routes it is rewritten to): they are per-request, and
+        // /@name serves actor JSON to a fediverse server and a redirect to a browser at one URL.
+        source: "/((?!api|_next|search|opengraph-image|wp-content|wp-json|\\.well-known|@|activitypub).*)",
         headers: [
           {
             key: "Surrogate-Control",
