@@ -8,6 +8,8 @@ import { proxyActivityPub } from '@/lib/wordpress/activitypub-proxy'
 import * as webfinger from '@/app/.well-known/webfinger/route'
 import * as nodeinfo from '@/app/.well-known/nodeinfo/route'
 import * as rest from '@/app/wp-json/activitypub/[...path]/route'
+import * as profile from '@/app/activitypub/profile/[name]/route'
+import * as author from '@/app/activitypub/author/[id]/route'
 
 /**
  * The site's fediverse identity is made of URLs on the public host. These routes serve them from
@@ -17,6 +19,7 @@ import * as rest from '@/app/wp-json/activitypub/[...path]/route'
  */
 
 const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) })
+const param = (params: Record<string, string>) => ({ params: Promise.resolve(params) })
 const unexported = (route: object, methods: string[]) =>
   methods.filter((m) => (route as Record<string, unknown>)[m] !== undefined)
 
@@ -86,5 +89,46 @@ describe('/wp-json/activitypub/[...path]', () => {
 
   it('is never prerendered or cached as a page', () => {
     expect(rest.dynamic).toBe('force-dynamic')
+  })
+})
+
+/**
+ * /@name and /?author=N serve a web page to people and the actor document to fediverse servers.
+ * next.config rewrites a request that asks for the actor document (by Accept) to these internal
+ * routes, which hand it to the proxy. A browser never reaches them.
+ */
+describe('/activitypub/profile/[name]', () => {
+  it.each(['GET', 'HEAD'] as const)('serves %s as the profile URL', async (method) => {
+    const request = new Request('https://jazzsequence.com/activitypub/profile/jazzsequence', { method })
+    const response = await profile[method](request, param({ name: 'jazzsequence' }))
+
+    expect(proxyActivityPub).toHaveBeenCalledWith(request, { kind: 'profile', name: 'jazzsequence' })
+    expect(await response.text()).toBe('proxied')
+  })
+
+  it('exports no other method, so Next answers them 405', () => {
+    expect(unexported(profile, ['POST', 'PUT', 'PATCH', 'DELETE'])).toEqual([])
+  })
+
+  it('is never prerendered or cached as a page', () => {
+    expect(profile.dynamic).toBe('force-dynamic')
+  })
+})
+
+describe('/activitypub/author/[id]', () => {
+  it.each(['GET', 'HEAD'] as const)('serves %s as the actor id URL', async (method) => {
+    const request = new Request('https://jazzsequence.com/activitypub/author/0', { method })
+    const response = await author[method](request, param({ id: '0' }))
+
+    expect(proxyActivityPub).toHaveBeenCalledWith(request, { kind: 'author', id: '0' })
+    expect(await response.text()).toBe('proxied')
+  })
+
+  it('exports no other method, so Next answers them 405', () => {
+    expect(unexported(author, ['POST', 'PUT', 'PATCH', 'DELETE'])).toEqual([])
+  })
+
+  it('is never prerendered or cached as a page', () => {
+    expect(author.dynamic).toBe('force-dynamic')
   })
 })
