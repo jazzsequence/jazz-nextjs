@@ -250,7 +250,7 @@ Versions are in `package.json` (and `.nvmrc` for Node.js); they are not repeated
 ### WordPress Integration
 - **Generic API Client** - Ultra-DRY `fetchPosts(postType)` API for all content types
 - **Zod** - Runtime schema validation with custom error classes
-- **Retry Logic** - Exponential backoff with jitter and a capped delay (`retryConfig` in `client.ts`)
+- **Retry Logic** - Exponential backoff with jitter and a capped delay (`DEFAULT_RETRY_CONFIG` in `client.ts`)
 - **Rate Limiting** - Token bucket algorithm (10 req/sec sustained, 20 burst)
 - **sanitize-html** / **dompurify** - HTML sanitization (server / client respectively)
 - **html-react-parser** - Safe HTML parsing

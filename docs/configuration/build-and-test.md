@@ -120,12 +120,15 @@ Critical paths (auth, payments, data mutations) should have 100% coverage.
 ## Standalone Build Testing
 
 ```bash
-# Build standalone and run E2E tests against it
+# Start the standalone server on port 3000 (run `npm run build` first)
 npm run start:test
+
+# Then, from another terminal, run the E2E suite against it
+npm run test:e2e:standalone
 ```
 
 **Why this matters**:
-- Simulates Pantheon production environment
+- Runs the production build Pantheon runs, without the cache handler (it is only configured on Pantheon)
 - Tests production-specific behaviors
 - Catches bundling/minification issues
 - Validates error handling in production mode

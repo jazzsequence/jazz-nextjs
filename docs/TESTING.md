@@ -80,11 +80,11 @@ npm test -- --run --coverage
 
 ### Standalone Build Testing
 
-The `npm run start:test` command builds and tests the standalone production build locally:
-- Builds with `npm run build`
-- Starts standalone server on port 3000
-- Runs E2E tests against localhost:3000
-- Simulates Pantheon production environment
+The `npm run start:test` command starts the standalone production build locally:
+- Run `npm run build` first; `start:test` does not build
+- Starts the standalone server (`.next/standalone/server.js`) on port 3000, loading `.env.local` if there is one
+- Runs no tests itself: to run the E2E suite against it, use `npm run test:e2e:standalone` from another terminal
+- Runs the same standalone server Pantheon runs, minus the cache handler: `next.config.ts` configures it only when `PANTHEON_ENVIRONMENT` is set while `npm run build` runs, so a local build does not include it
 - Essential for testing production-specific behaviors (error handling, caching, etc.)
 
 ## Writing Tests
