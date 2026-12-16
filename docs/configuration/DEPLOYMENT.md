@@ -557,6 +557,18 @@ When Pantheon receives a push or tag:
    terminus node:logs:build:list jazz-nextjs.<env>
    ```
 
+### Footer build info
+
+The footer's "Last Built" line is a time and a commit link, and the two come from different places.
+
+- **Time**: `BUILD_TIMESTAMP`, stamped by `resolveBuildIdentity()` (`src/lib/build-identity.ts`) while `next build` loads `next.config.ts` and inlined into the bundle. It is the build, not the container's last restart.
+- **Commit**: `BUILD_COMMIT_SHA` if the environment injects a full lowercase 40-hex hash, else `git rev-parse HEAD` at config load. A local build in a git checkout finds one.
+- **Pantheon**: a Pantheon build finds neither: the footer on a Pantheon environment showed no commit when it relied on the build stamp alone, so `getBuildInfo()` (`src/lib/build-info.ts`) asks GitHub which commit the environment is deployed at. Pantheon's GitHub integration files a deployment against the repository for every environment, named for it (`dev`, `test`, `live`, `pr-N`), and the newest record's `sha` is that commit. It is read with `GET /repos/jazzsequence/jazz-nextjs/deployments?environment=<PANTHEON_ENVIRONMENT>&per_page=1`, unauthenticated, cached for `LOOKUP_REVALIDATE_SECONDS` and abandoned after `LOOKUP_TIMEOUT_MS`.
+
+Any failure of the lookup (rate limit, timeout, no record, a value that is not a 40-hex hash) leaves the commit unset, and the footer then shows the time with no commit link. It never shows a placeholder.
+
+Because the footer is on statically prerendered pages too, the lookup's cache window becomes those pages' revalidation window on Pantheon: Next takes the shortest `revalidate` among a page's fetches. The first request after a deploy can still be served a copy from before it and regenerate in the background, so a page can briefly show the previous commit or none. To check an environment, request a dynamic page such as `/search` and a static one such as `/` and look for `/commit/<sha>` in the footer; `tests/e2e/pantheon/deployed.spec.ts` asserts it for the homepage.
+
 ### Build Statuses
 
 - `BUILD_QUEUED` → Build waiting to start

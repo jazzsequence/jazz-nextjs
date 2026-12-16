@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import Footer from '@/components/Footer'
+import { getBuildInfo } from '@/lib/build-info'
 
 vi.mock('@/lib/build-info', () => ({
   getBuildInfo: vi.fn().mockResolvedValue({
@@ -78,6 +79,27 @@ describe('Footer', () => {
     const commitLink = container.querySelector('a[href*="/commit/abc1234abcdef"]')
     expect(commitLink).toBeTruthy()
     expect(commitLink?.textContent).toBe('abc1234')
+  })
+
+  it('shows the build time but no commit link when the build did not know its commit', async () => {
+    vi.mocked(getBuildInfo).mockResolvedValueOnce({
+      commitHash: null,
+      commitShort: null,
+      buildTime: '2026-01-01T00:00:00.000Z',
+    })
+    const FooterEl = await Footer()
+    const { container } = render(FooterEl)
+    expect(screen.getByText(/Last Built:.*MT/s)).toBeTruthy()
+    expect(container.querySelector('a[href*="/commit/"]')).toBeNull()
+    expect(container.textContent).not.toMatch(/unknown|null/i)
+  })
+
+  it('shows no build info at all when none was stamped into the build', async () => {
+    vi.mocked(getBuildInfo).mockResolvedValueOnce(null)
+    const FooterEl = await Footer()
+    const { container } = render(FooterEl)
+    expect(screen.queryByText(/Last Built/)).toBeNull()
+    expect(container.querySelector('a[href*="/commit/"]')).toBeNull()
   })
 
   it('renders the ActivityPub webfinger address @jazzsequence@jazzsequence.com', async () => {

@@ -403,7 +403,7 @@ User asks: "Fetch WordPress posts"
 
 **WordPress Headless CMS Integration:**
 - Content from: `https://app.jazzsequence.com/wp-json/wp/v2/`
-- ISR: 3600s revalidation
+- ISR: 3600s revalidation (shorter on Pantheon for pages that render the footer; see `docs/configuration/DEPLOYMENT.md`, "Footer build info")
 - Rate limiting: 10 req/sec, burst of 20
 - CDN images: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
 
