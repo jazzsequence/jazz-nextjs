@@ -13,7 +13,7 @@ on:
   workflow_dispatch: {}  # Allow manual trigger for testing/validation
 
 env:
-  LIVE_URL: https://next.jazzsequence.com/
+  LIVE_URL: https://jazzsequence.com/
 
 concurrency:
   group: keep-alive
