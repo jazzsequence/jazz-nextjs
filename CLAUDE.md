@@ -72,7 +72,7 @@ Two MCP servers are registered and available:
 
 - **Configuration**: `.mcp.json` (project-level — do NOT also add to global `~/.config/claude/mcp.json`)
 - **Proxy**: `~/.config/claude/mcp-wordpress-http-proxy.js`
-- **Endpoint**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+- **Endpoint**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 
 **2. `mcp__github__*`** — Native GitHub operations (PRs, issues, file reads, code search).
 Prefer these over `gh` CLI for reading remote files and creating PRs/issues.
@@ -207,7 +207,7 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 ### Tech Stack
 - **Framework**: Next.js (Turbopack) — not pinned: `package.json` uses a caret range and Dependabot bumps it. The one restriction is Dependabot's ignore of the 16.3.x line (Pantheon buildpack failure), see `@docs/configuration/DEPLOYMENT.md`
 - **React**: 19.2.8
-- **WordPress**: Headless CMS (jazzsequence.com)
+- **WordPress**: Headless CMS (app.jazzsequence.com)
 - **Testing**: Vitest 4.1.11, Playwright 1.62.1
 - **Styling**: Tailwind CSS 4.3 (config via `@theme` in `app/globals.css`; `@variant hover (&:hover)` restores unconditional hover behavior; no `tailwind.config.js`)
 - **Validation**: Zod 4 schemas with `.passthrough()` for plugin fields; `z.record()` requires explicit key schema; `ZodError.issues` (not `.errors`)
@@ -223,8 +223,8 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 - Input validation at system boundaries
 
 ### WordPress Integration
-- **Content Source**: `https://jazzsequence.com/wp-json/wp/v2/`
-- **MCP Server**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+- **Content Source**: `https://app.jazzsequence.com/wp-json/wp/v2/`
+- **MCP Server**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 - **CDN Images**: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
 - **ISR**: 3600s revalidation
 - **Rate Limiting**: 10 req/sec, burst of 20

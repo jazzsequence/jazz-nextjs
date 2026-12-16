@@ -15,7 +15,7 @@ sfo2.digitaloceanspaces.com/cdn.jazzsequence/ → Media CDN (unchanged, or move 
 
 The backend URL can be anything — e.g.:
 - `https://live-jazzsequence-backend.pantheonsite.io` (Pantheon platform domain, simplest)
-- `https://cms.jazzsequence.com` (custom subdomain, cleaner but requires DNS)
+- `https://app.jazzsequence.com` (custom subdomain, cleaner but requires DNS)
 
 ---
 
@@ -204,10 +204,10 @@ How the value is read:
 
 ### DNS (if using custom subdomain)
 
-15. Add `cms.jazzsequence.com` CNAME → Pantheon backend environment
+15. Add `app.jazzsequence.com` CNAME → Pantheon backend environment
 16. Add custom domain on the Pantheon backend site
 17. Verify HTTPS cert on subdomain
-18. `jazzsequence.com` DNS already points at Pantheon Next.js — no change needed
+18. Move `jazzsequence.com` itself last, once this app is promoted to Live: attach it to the Live environment, add the ownership TXT record and the certificate CNAME that `terminus gcdn:dns <site>.live` prints, confirm with `terminus gcdn:verify <site>.live jazzsequence.com`, then point the apex at Pantheon. Visitors see Cloudflare error 1014 from the moment the proxied record goes in until Cloudflare marks the hostname active, so keep the previous apex record to hand for rollback and re-run `gcdn:verify` until it reports active.
 
 If using a Pantheon platform domain (`*.pantheonsite.io`), skip steps 15–17.
 

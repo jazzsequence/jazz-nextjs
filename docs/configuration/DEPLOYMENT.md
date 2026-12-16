@@ -775,7 +775,7 @@ WordPress displays application passwords with spaces for readability (e.g., `4Wj
 
 **Example `.env.local`**:
 ```bash
-WORDPRESS_BASE_URL=jazzsequence.com  # https is assumed; only the backend host is needed
+WORDPRESS_BASE_URL=app.jazzsequence.com  # https is assumed; only the backend host is needed
 WORDPRESS_USERNAME=your_username
 WORDPRESS_APP_PASSWORD=4Wjp1234abcdefgh  # NO SPACES!
 ```
@@ -819,7 +819,7 @@ See [Pantheon GitHub Application docs](https://docs.pantheon.io/github-applicati
 
 OG image URLs are set as absolute URLs via `OG_IMAGE_URL` in `src/lib/utils/og.ts`, built from `PUBLIC_SITE_ORIGIN` (the public site's own address, a constant in `src/lib/wordpress/config.ts`), so they match `metadataBase`. No environment variable overrides it, and `NEXT_PUBLIC_SITE_URL` is not read.
 
-This only holds once the public host serves this app: a build promoted to an environment before then would publish `jazzsequence.com` URLs for a site that still answers elsewhere. Promote to Live after the DNS move, not before.
+Promote to Live before the apex DNS moves, not after. A build from before the backend moved to `app.jazzsequence.com` reads its content from `jazzsequence.com`, so once the apex points at this app it would be requesting its own content from itself. The newer build reads from `app.jazzsequence.com` and does not depend on the apex. Until the apex does point here, the `jazzsequence.com` URLs in a promoted build's metadata name a site that still answers from WordPress, which only affects what the platform hostname advertises.
 
 ## Last Updated
 2026-04-03
