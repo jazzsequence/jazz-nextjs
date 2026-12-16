@@ -61,7 +61,7 @@
     "@eslint/eslintrc": "^3.3.7",
     "@playwright/test": "^1.66.0",
     "@storybook/addon-a11y": "^11.0.5",
-    "@storybook/addon-docs": "^10.6.9",
+    "@storybook/addon-docs": "^11.0.5",
     "@storybook/addon-onboarding": "^11.0.5",
     "@storybook/addon-vitest": "^11.0.5",
     "@storybook/nextjs-vite": "^10.6.9",
