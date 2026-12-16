@@ -47,10 +47,14 @@ As of February 2026, Pantheon provides `@pantheon-systems/nextjs-cache-handler` 
 in `initialize()` has a timeout. 0.11.0 took the live site down on 2026-09-04; rolling back to
 0.9.0 restored service.
 
-**The live pin is separate and still in force.** Live remains on 0.9.0 until the bounded
-handler has taken several real deploys on Dev and Test with `INIT_BOUND_EXCEEDED` watched —
-see **LIFT WHEN** below. A single-instance PR environment cannot validate multi-instance
-behaviour or a deploy-time CDN purge against a large edge cache.
+**Nothing pins it.** Live has run 0.11.0 since `pantheon_live_23` (2026-09-09). 0.11.0
+first shipped in `pantheon_live_21` and was rolled back to 0.9.0 in `pantheon_live_22`; no
+Live tag since has carried 0.9.0. `package.json` declares a caret range and
+`.github/dependabot.yml` has no ignore for the handler, so Dependabot proposes new releases
+like any other dependency. A single-instance PR environment cannot
+validate multi-instance behaviour or a deploy-time CDN purge against a large edge cache, so
+a release still needs a real deploy with `INIT_BOUND_EXCEEDED` watched — see **Validating a
+release** below.
 
 **Verified by code inspection.** 0.9.0 initialised fire-and-forget
 (`this.initialize().catch(() => {})`). 0.11.0 made it blocking — `setInitPromise()` /
@@ -196,13 +200,13 @@ Three earlier explanations were investigated and are **wrong** — an unreachabl
 0.11.0's new image cache, and a large route-cache sweep. Do not repeat them. A fourth,
 "the health probe killed the process", is also wrong: the probe never failed.
 
-**LIFT WHEN** a release survives a deploy on an environment carrying a cache comparable
-to live's, across both prefixes, since which one matters is unresolved. A green CI run
-does **not** qualify: the handler is inert unless `NODE_ENV=production` and
-`PANTHEON_ENVIRONMENT` are both set (`next.config.ts:9`), so local build and E2E never
+**Validating a release.** Judge a new handler release by whether it survives a deploy on an
+environment carrying a cache comparable to live's, across both prefixes, since which one
+matters is unresolved. A green CI run does **not** show that: the handler is inert unless `NODE_ENV=production`
+and `PANTHEON_ENVIRONMENT` are both set (`next.config.ts:9`), so local build and E2E never
 instantiate it. Nor does a PR environment, which carries roughly a hundred objects.
 
-**Related defect, separate from the pin.** The tag manifest is never pruned of
+**Related defect, separate from the outage.** The tag manifest is never pruned of
 references to evicted entries — `invalidateRouteCache()` deletes route-cache objects but
 never calls `tagsBuffer.deleteKeys()`. Dev references thousands of keys against hundreds of
 real objects, and its manifest is far larger than live's despite holding much less
@@ -775,7 +779,7 @@ WordPress displays application passwords with spaces for readability (e.g., `4Wj
 
 **Example `.env.local`**:
 ```bash
-WORDPRESS_BASE_URL=jazzsequence.com  # https is assumed; only the backend host is needed
+WORDPRESS_BASE_URL=app.jazzsequence.com  # https is assumed; only the backend host is needed
 WORDPRESS_USERNAME=your_username
 WORDPRESS_APP_PASSWORD=4Wjp1234abcdefgh  # NO SPACES!
 ```
@@ -819,7 +823,7 @@ See [Pantheon GitHub Application docs](https://docs.pantheon.io/github-applicati
 
 OG image URLs are set as absolute URLs via `OG_IMAGE_URL` in `src/lib/utils/og.ts`, built from `PUBLIC_SITE_ORIGIN` (the public site's own address, a constant in `src/lib/wordpress/config.ts`), so they match `metadataBase`. No environment variable overrides it, and `NEXT_PUBLIC_SITE_URL` is not read.
 
-This only holds once the public host serves this app: a build promoted to an environment before then would publish `jazzsequence.com` URLs for a site that still answers elsewhere. Promote to Live after the DNS move, not before.
+Promote to Live before the apex DNS moves, not after. A build from before the backend moved to `app.jazzsequence.com` reads its content from `jazzsequence.com`, so once the apex points at this app it would be requesting its own content from itself. The newer build reads from `app.jazzsequence.com` and does not depend on the apex. Until the apex does point here, the `jazzsequence.com` URLs in a promoted build's metadata name a site that still answers from WordPress, which only affects what the platform hostname advertises.
 
 ## Last Updated
 2026-04-03

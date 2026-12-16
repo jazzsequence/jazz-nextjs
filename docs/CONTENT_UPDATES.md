@@ -80,13 +80,13 @@ curl -X POST https://live-jazz-nextjs15.pantheonsite.io/api/revalidate \
 
 ### WordPress Plugin
 
-`scripts/wordpress-revalidation-plugin.php` — installed as a mu-plugin on jazzsequence.com at `wp-content/mu-plugins/headless-revalidation.php`. Activates automatically; no WP admin setup required.
+`scripts/wordpress-revalidation-plugin.php` — installed as a mu-plugin on the WordPress backend (app.jazzsequence.com) at `wp-content/mu-plugins/headless-revalidation.php`. Activates automatically; no WP admin setup required.
 
 **Hooks**:
 - `save_post` — fires on publish/update/trash. Sends `post_type` + `post_slug` to the Next.js endpoint. Skips autosaves, revisions, and non-publish/trash statuses. Strips `__trashed` suffix from slug on trash.
 - `wp_update_nav_menu` — fires when menus change. Revalidates `menu` and `header` tags so navigation updates immediately.
 
-**Configuration** (add to `wp-config.php` on jazzsequence.com):
+**Configuration** (add to `wp-config.php` on the WordPress backend):
 ```php
 define( 'NEXTJS_SITE_URL', 'https://live-jazz-nextjs15.pantheonsite.io' );
 define( 'NEXTJS_REVALIDATE_SECRET', 'same-value-as-REVALIDATE_SECRET-in-pantheon' );

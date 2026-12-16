@@ -303,7 +303,7 @@ const games = await fetchPosts('gc_game', { perPage: 10 })
 
 ### MCP Server Configuration
 
-**Endpoint**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+**Endpoint**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 **Server Name**: `jazzsequence-wordpress` (in project-level `.mcp.json`)
 **Proxy**: `~/.config/claude/mcp-wordpress-http-proxy.js`
 
@@ -402,7 +402,7 @@ User asks: "Fetch WordPress posts"
 ### 4. Project Architecture
 
 **WordPress Headless CMS Integration:**
-- Content from: `https://jazzsequence.com/wp-json/wp/v2/`
+- Content from: `https://app.jazzsequence.com/wp-json/wp/v2/`
 - ISR: 3600s revalidation
 - Rate limiting: 10 req/sec, burst of 20
 - CDN images: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
@@ -476,7 +476,6 @@ with the config, the config wins.
 | `typescript` | `7.x` | Next build worker crash | `npm run build`, then a PR environment |
 | `eslint` | `10.x` | `eslint-plugin-react` incompatible | `npm run lint` — must exit 0 |
 | `vitest`, `@vitest/*` | `5.x` | `@storybook/addon-vitest` peer-requires vitest `^3.0.0 \|\| ^4.0.0`, while every `@vitest/*` 5.0.0 pins vitest `5.0.0` exactly | `npm install` (**not** `npm ci` — it skips peer resolution) must resolve, then `npm run build-storybook` |
-| `@pantheon-systems/nextjs-cache-handler` | `>0.9.0` | Took the live site down; the only pin here with an outage behind it | A deploy survives on an environment carrying a live-comparable cache, across both prefixes — green CI and PR environments explicitly do **not** qualify. See **LIFT WHEN** in `dependabot.yml` |
 
 **A `versions:` ignore also suppresses security-update PRs.** This is not documented by
 GitHub, and `update-types:` does *not* behave this way — see

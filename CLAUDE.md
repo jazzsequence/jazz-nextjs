@@ -72,7 +72,7 @@ Two MCP servers are registered and available:
 
 - **Configuration**: `.mcp.json` (project-level — do NOT also add to global `~/.config/claude/mcp.json`)
 - **Proxy**: `~/.config/claude/mcp-wordpress-http-proxy.js`
-- **Endpoint**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+- **Endpoint**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 
 **2. `mcp__github__*`** — Native GitHub operations (PRs, issues, file reads, code search).
 Prefer these over `gh` CLI for reading remote files and creating PRs/issues.
@@ -207,12 +207,12 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 ### Tech Stack
 - **Framework**: Next.js (Turbopack) — not pinned: `package.json` uses a caret range and Dependabot bumps it. The one restriction is Dependabot's ignore of the 16.3.x line (Pantheon buildpack failure), see `@docs/configuration/DEPLOYMENT.md`
 - **React**: 19.2.8
-- **WordPress**: Headless CMS (jazzsequence.com)
+- **WordPress**: Headless CMS (app.jazzsequence.com)
 - **Testing**: Vitest 4.1.11, Playwright 1.62.1
 - **Styling**: Tailwind CSS 4.3 (config via `@theme` in `app/globals.css`; `@variant hover (&:hover)` restores unconditional hover behavior; no `tailwind.config.js`)
 - **Validation**: Zod 4 schemas with `.passthrough()` for plugin fields; `z.record()` requires explicit key schema; `ZodError.issues` (not `.errors`)
 - **HTML Sanitization**: `sanitize-html` (PostContent, server-side); `dompurify` (GreetingClient, client-side); `stripHtml()` util (PostCard/SearchResults excerpts)
-- **CDN cache invalidation**: `@pantheon-systems/nextjs-cache-handler` v0.11.0, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()` (0.11.0 awaits it on every `get()`/`set()`, and its GCS I/O has no timeout). Live is still pinned to 0.9.0 — see DEPLOYMENT.md. The handler manages edge cache clearing internally. The `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping in GCS and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. The previous `proxy.ts` Surrogate-Key middleware and `scripts/patch-cache-handler.mjs` postinstall patch have been removed as part of the v0.6.0 migration.
+- **CDN cache invalidation**: `@pantheon-systems/nextjs-cache-handler` v0.11.0, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()` (0.11.0 awaits it on every `get()`/`set()`, and its GCS I/O has no timeout). It is not pinned (Live has run 0.11.0 since `pantheon_live_23`) — see DEPLOYMENT.md. The handler manages edge cache clearing internally. The `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping in GCS and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. The previous `proxy.ts` Surrogate-Key middleware and `scripts/patch-cache-handler.mjs` postinstall patch have been removed as part of the v0.6.0 migration.
   - **As of v0.9.0**, `revalidateTag()` no longer *deletes* the cache entries it revalidates — it marks them stale via the shared `tagsManifest` (matching Next's own `FileSystemCache.revalidateTag`), so the last-good value stays servable while Next revalidates in the background. This is why high-cardinality tags are now fast: revalidating `posts` (homepage + every archive + every post) previously triggered a synchronous delete-sweep that held the webhook connection open past the client timeout and failed three `/api/revalidate` E2E tests. Confirmed fixed on the PR-78 Pantheon environment.
 
 ### Design Patterns
@@ -223,8 +223,8 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 - Input validation at system boundaries
 
 ### WordPress Integration
-- **Content Source**: `https://jazzsequence.com/wp-json/wp/v2/`
-- **MCP Server**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+- **Content Source**: `https://app.jazzsequence.com/wp-json/wp/v2/`
+- **MCP Server**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 - **CDN Images**: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
 - **ISR**: 3600s revalidation
 - **Rate Limiting**: 10 req/sec, burst of 20
@@ -261,7 +261,7 @@ Key facts:
 - `/series/[slug]` — series archives (Organize Series plugin)
 - `/search` — search results page (revalidate=0, always fresh; filter tabs: All/Posts/Media)
 - `/style-guide` — style guide page
-- `/icon`, `/apple-icon` — favicon (32x32) and apple-touch-icon (180x180), fetched dynamically from the WordPress Site Icon (`site-info.ts`'s `fetchSiteIcon()`) rather than a bundled static asset. `app/favicon.ico` remains as a static fallback route.
+- `/icon`, `/apple-icon` — favicon (32x32) and apple-touch-icon (180x180), fetched dynamically from the WordPress Site Icon (`site-info.ts`'s `fetchSiteIcon()`) rather than a bundled static asset. There is deliberately no `app/favicon.ico`: it would be advertised next to `/icon`, and a browser may pick it over the Site Icon, so `/favicon.ico` returns 404.
 
 
 ---
