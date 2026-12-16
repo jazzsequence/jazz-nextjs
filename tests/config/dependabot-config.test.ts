@@ -13,6 +13,16 @@ import { join } from 'node:path'
 const config = readFileSync(join(__dirname, '../../.github/dependabot.yml'), 'utf8')
 const lines = config.split('\n').filter((line) => !line.trim().startsWith('#'))
 
+describe('package.json', () => {
+  it('declares the cache handler as a range, not an exact version', () => {
+    const pkg = JSON.parse(readFileSync(join(__dirname, '../../package.json'), 'utf8'))
+    const spec: string = pkg.dependencies['@pantheon-systems/nextjs-cache-handler']
+
+    // An exact version string is a pin: it holds the handler back regardless of dependabot.yml.
+    expect(spec).toMatch(/^[\^~]/)
+  })
+})
+
 describe('.github/dependabot.yml', () => {
   it('does not ignore any version of the cache handler', () => {
     const entry = lines.findIndex((line) => line.includes('@pantheon-systems/nextjs-cache-handler'))
