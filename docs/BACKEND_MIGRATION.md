@@ -53,7 +53,6 @@ These are **already configurable** — no code changes needed:
 |---|---|---|
 | `WORDPRESS_BASE_URL` | `https://app.jazzsequence.com` | The WordPress backend: every REST call (core, Games Collector, Accelerate, contact), backend-link rewriting, and the login/admin redirects |
 | `REVALIDATE_SECRET` | — | On-demand ISR revalidation endpoint |
-| `SLACK_WEBHOOK_URL` | — | Deployment Slack notifications |
 
 Set `WORDPRESS_BASE_URL=<backend-host>` to point the frontend at the new backend. This is the primary migration lever, and the only one: the REST paths (`/wp-json/wp/v2`, `/wp-json/gc/v1`, …) are fixed in `src/lib/wordpress/config.ts`, so no variable spells them out.
 

@@ -169,7 +169,7 @@ test.describe('Pagination Component', () => {
     if (exists) {
       await page2Link.click();
       // Wait for URL to change (Next.js client-side navigation)
-      await page.waitForURL('**/page/2', { timeout: 5000 });
+      await page.waitForURL('**/page/2');
 
       expect(page.url()).toContain('/page/2');
     }

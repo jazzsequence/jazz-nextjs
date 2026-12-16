@@ -6,12 +6,14 @@ This document explains how the Next.js frontend stays in sync with WordPress con
 
 Content freshness is handled by two complementary mechanisms:
 
-1. **ISR (Incremental Static Regeneration)** — background revalidation on a timer (1 hour)
+1. **ISR (Incremental Static Regeneration)** — background revalidation on a timer (1 hour by default)
 2. **On-demand revalidation** — instant revalidation triggered by a WordPress mu-plugin when content is published or updated
 
 ## 1. ISR — Incremental Static Regeneration
 
 All routes use `export const revalidate = 3600` (1 hour). After the interval expires, the next request triggers a background rebuild — the user gets the cached page immediately, and subsequent requests get the fresh version.
+
+On Pantheon, pages that render the footer revalidate on the shorter window of the footer's GitHub commit lookup (`LOOKUP_REVALIDATE_SECONDS` in `src/lib/build-info.ts`), because Next uses the shortest `revalidate` among a page's fetches. The WordPress fetches on those pages keep their own caches. See "Footer build info" in `docs/configuration/DEPLOYMENT.md`.
 
 ISR is the safety net. On-demand revalidation handles the common case of intentional publishes.
 
