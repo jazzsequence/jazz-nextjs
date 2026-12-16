@@ -61,4 +61,85 @@ describe('getBuildInfo', () => {
 
     expect(await getBuildInfo()).toBeNull()
   })
+
+  describe('when the build has no commit of its own (a Pantheon build)', () => {
+    const DEPLOYED = 'fedcba9876543210fedcba9876543210fedcba98'
+
+    beforeEach(() => {
+      vi.stubEnv('BUILD_COMMIT_SHA', '')
+      vi.stubEnv('PANTHEON_ENVIRONMENT', 'pr-202')
+      vi.resetModules()
+    })
+
+    const respondWith = (body: unknown, status = 200) =>
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+      )
+
+    it('asks GitHub which commit this environment is deployed at, by environment name', async () => {
+      const fetchSpy = respondWith([{ sha: DEPLOYED }])
+      const fresh = await import('../../src/lib/build-info')
+
+      const info = await fresh.getBuildInfo()
+
+      const url = new URL(String(fetchSpy.mock.calls[0][0]))
+      expect(url.pathname).toBe('/repos/jazzsequence/jazz-nextjs/deployments')
+      expect(url.searchParams.get('environment')).toBe('pr-202')
+      expect(url.searchParams.get('per_page')).toBe('1')
+      expect(info).toEqual({
+        commitHash: DEPLOYED,
+        commitShort: DEPLOYED.slice(0, 7),
+        buildTime: BUILT_AT,
+      })
+    })
+
+    it('does not look anything up when the build already has its commit', async () => {
+      vi.stubEnv('BUILD_COMMIT_SHA', SHA)
+      const fetchSpy = respondWith([{ sha: DEPLOYED }])
+      const fresh = await import('../../src/lib/build-info')
+
+      const info = await fresh.getBuildInfo()
+
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(info?.commitHash).toBe(SHA)
+    })
+
+    it('does not look anything up outside a Pantheon environment', async () => {
+      vi.stubEnv('PANTHEON_ENVIRONMENT', '')
+      const fetchSpy = respondWith([{ sha: DEPLOYED }])
+      const fresh = await import('../../src/lib/build-info')
+
+      const info = await fresh.getBuildInfo()
+
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(info?.commitHash).toBeNull()
+    })
+
+    it.each([
+      ['GitHub answers with an error', () => respondWith({ message: 'rate limited' }, 403)],
+      ['there is no deployment for the environment', () => respondWith([])],
+      ['the answer is not a commit hash', () => respondWith([{ sha: 'unknown' }])],
+      ['the request fails', () => vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))],
+    ])('shows no commit, never a placeholder, when %s', async (_name, arrange) => {
+      arrange()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const fresh = await import('../../src/lib/build-info')
+
+      const info = await fresh.getBuildInfo()
+
+      expect(info?.commitHash).toBeNull()
+      expect(info?.commitShort).toBeNull()
+      expect(info?.buildTime).toBe(BUILT_AT)
+    })
+
+    it('lets the page cache the answer instead of asking on every request', async () => {
+      const fetchSpy = respondWith([{ sha: DEPLOYED }])
+      const fresh = await import('../../src/lib/build-info')
+
+      await fresh.getBuildInfo()
+
+      const init = fetchSpy.mock.calls[0][1] as RequestInit & { next?: { revalidate?: number } }
+      expect(init.next?.revalidate).toBeGreaterThan(0)
+    })
+  })
 })
