@@ -21,14 +21,14 @@ MCP tools are callable natively — no curl, no `gh` CLI, no REST client boilerp
 
 ### Architecture
 
-Claude Code requires stdio MCP servers. jazzsequence.com's MCP endpoint speaks HTTP with session management (`mcp-session-id` header). A Node.js proxy bridges them:
+Claude Code requires stdio MCP servers. The WordPress MCP endpoint (app.jazzsequence.com) speaks HTTP with session management (`mcp-session-id` header). A Node.js proxy bridges them:
 
 ```
 Claude Code (stdio)
        ↕ JSON-RPC over stdin/stdout
 ~/.config/claude/mcp-wordpress-http-proxy.js
        ↕ HTTPS + Basic Auth + mcp-session-id
-https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server
+https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server
        ↕ WordPress Abilities API
 jazzsequence-mcp-abilities plugin (v0.1.6+)
 ```
@@ -168,7 +168,7 @@ Note: ability names in execute-ability use slash notation (`jazzsequence-mcp/cre
 **Test the proxy manually**:
 ```bash
 printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}\n{"jsonrpc":"2.0","method":"notifications/initialized"}\n{"jsonrpc":"2.0","id":2,"method":"tools/list"}\n' | \
-  WORDPRESS_MCP_ENDPOINT="https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server" \
+  WORDPRESS_MCP_ENDPOINT="https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server" \
   WORDPRESS_USERNAME="claude-mcp" \
   WORDPRESS_APP_PASSWORD="<app-password-from-.mcp.json>" \
   node ~/.config/claude/mcp-wordpress-http-proxy.js 2>/dev/null | head -c 500

@@ -303,7 +303,7 @@ const games = await fetchPosts('gc_game', { perPage: 10 })
 
 ### MCP Server Configuration
 
-**Endpoint**: `https://jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
+**Endpoint**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 **Server Name**: `jazzsequence-wordpress` (in project-level `.mcp.json`)
 **Proxy**: `~/.config/claude/mcp-wordpress-http-proxy.js`
 
@@ -402,7 +402,7 @@ User asks: "Fetch WordPress posts"
 ### 4. Project Architecture
 
 **WordPress Headless CMS Integration:**
-- Content from: `https://jazzsequence.com/wp-json/wp/v2/`
+- Content from: `https://app.jazzsequence.com/wp-json/wp/v2/`
 - ISR: 3600s revalidation
 - Rate limiting: 10 req/sec, burst of 20
 - CDN images: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
