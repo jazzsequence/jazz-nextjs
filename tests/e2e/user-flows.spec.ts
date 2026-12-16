@@ -173,18 +173,29 @@ test.describe('User Navigation Flows', () => {
   });
 
   test('should show build info consistently', async ({ page }) => {
-    // Build info is now in the footer as a short commit hash (e.g. "abc1234")
+    // The footer reports the build: a time, and a link to the commit it was built from. Both are
+    // stamped in when the app is built, so neither may change between requests and neither may
+    // be a placeholder.
     await page.goto('/');
 
     // No networkidle: toBeVisible() auto-retries, and the homepage's CDN images mean
     // the network may never go quiet for the 500ms networkidle requires.
     const footer = page.locator('footer');
     await expect(footer).toBeVisible();
+    await expect(footer).toContainText('Last Built:');
 
-    const footerText = await footer.textContent();
-    // Should contain a short commit hash (7 hex chars) or "unknown"
-    const hasCommit = /[0-9a-f]{7}|unknown/.test(footerText ?? '');
-    expect(hasCommit).toBe(true);
+    const commitLink = footer.locator('a[href*="/commit/"]');
+    await expect(commitLink).toHaveCount(1);
+    const href = (await commitLink.getAttribute('href')) ?? '';
+    const hash = href.split('/commit/')[1] ?? '';
+    expect(hash).toMatch(/^[0-9a-f]{40}$/);
+    await expect(commitLink).toHaveText(hash.slice(0, 7));
+
+    const builtLine = async () => (await footer.getByText('Last Built:').textContent()) ?? '';
+    const firstLoad = await builtLine();
+    await page.goto('/posts');
+    await expect(footer).toBeVisible();
+    expect(await builtLine()).toBe(firstLoad);
   });
 
   test('should handle direct URL navigation', async ({ page }) => {

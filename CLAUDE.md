@@ -212,6 +212,7 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 - **Styling**: Tailwind CSS 4.3 (config via `@theme` in `app/globals.css`; `@variant hover (&:hover)` restores unconditional hover behavior; no `tailwind.config.js`)
 - **Validation**: Zod 4 schemas with `.passthrough()` for plugin fields; `z.record()` requires explicit key schema; `ZodError.issues` (not `.errors`)
 - **HTML Sanitization**: `sanitize-html` (PostContent, server-side); `dompurify` (GreetingClient, client-side); `stripHtml()` util (PostCard/SearchResults excerpts)
+- **Footer build info**: the time is stamped in at build (`src/lib/build-identity.ts`, via `next.config.ts`); the commit comes from the same stamp when git is available, else from GitHub's deployment record for the Pantheon environment (`src/lib/build-info.ts`). A failed lookup shows no commit link, never a placeholder. See `@docs/configuration/DEPLOYMENT.md`, "Footer build info"
 - **CDN cache invalidation**: `@pantheon-systems/nextjs-cache-handler` v0.11.0, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()` (0.11.0 awaits it on every `get()`/`set()`, and its GCS I/O has no timeout). It is not pinned (Live has run 0.11.0 since `pantheon_live_23`) — see DEPLOYMENT.md. The handler manages edge cache clearing internally. The `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping in GCS and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. The previous `proxy.ts` Surrogate-Key middleware and `scripts/patch-cache-handler.mjs` postinstall patch have been removed as part of the v0.6.0 migration.
   - **As of v0.9.0**, `revalidateTag()` no longer *deletes* the cache entries it revalidates — it marks them stale via the shared `tagsManifest` (matching Next's own `FileSystemCache.revalidateTag`), so the last-good value stays servable while Next revalidates in the background. This is why high-cardinality tags are now fast: revalidating `posts` (homepage + every archive + every post) previously triggered a synchronous delete-sweep that held the webhook connection open past the client timeout and failed three `/api/revalidate` E2E tests. Confirmed fixed on the PR-78 Pantheon environment.
 
@@ -226,7 +227,7 @@ See: `@docs/REVIEWER_WORKFLOW.md`
 - **Content Source**: `https://app.jazzsequence.com/wp-json/wp/v2/`
 - **MCP Server**: `https://app.jazzsequence.com/wp-json/mcp/mcp-adapter-default-server`
 - **CDN Images**: `sfo2.digitaloceanspaces.com/cdn.jazzsequence/`
-- **ISR**: 3600s revalidation
+- **ISR**: 3600s revalidation (shorter on Pantheon for pages that render the footer — see `@docs/configuration/DEPLOYMENT.md`, "Footer build info")
 - **Rate Limiting**: 10 req/sec, burst of 20
 
 **Custom Post Types relevant to this site**: `gc_game` (games — implemented), `media` (YouTube/WordPress.tv — implemented)
