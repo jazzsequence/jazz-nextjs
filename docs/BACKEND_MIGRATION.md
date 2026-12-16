@@ -213,4 +213,4 @@ If using a Pantheon platform domain (`*.pantheonsite.io`), skip steps 15–17.
 
 ---
 
-*Last updated: 2026-12-14*
+*Last updated: 2026-12-15*
