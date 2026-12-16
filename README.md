@@ -20,10 +20,11 @@ This is a headless Next.js frontend for jazzsequence.com, consuming content from
 - **HTML Sanitization**: Context-aware sanitization — `sanitize-html` (server components), `dompurify` (client components), `stripHtml()` (plain-text excerpts)
 - **Testing**: Comprehensive unit and E2E test coverage
   - Unit tests with Vitest + happy-dom
-  - E2E tests with Playwright against live Pantheon environments
+  - E2E tests with Playwright: most run against a dev server the config starts, and a small group runs against a deployed Pantheon environment
   - Automated Playwright report deployment to GitHub Pages
 - **Deployment**: Optimized for Pantheon's Next.js hosting platform
-- **Edge cache invalidation**: `@pantheon-systems/nextjs-cache-handler` v0.11.0, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()`, handles GCDN cache clearing internally — the `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. As of v0.9.0, `revalidateTag()` marks entries stale via the shared `tagsManifest` rather than deleting them, so the last-good value stays servable while Next revalidates in the background
+- **Edge cache invalidation**: `@pantheon-systems/nextjs-cache-handler`, subclassed in `cacheHandler.mjs` to bound `ensureInitialized()`, handles GCDN cache clearing internally — the `GcsCacheHandler` (configured in `cacheHandler.mjs`) maintains a tag-to-key mapping and calls the Pantheon outbound proxy directly on `revalidateTag()` / `revalidatePath()`. As of v0.9.0, `revalidateTag()` marks entries stale via the shared `tagsManifest` rather than deleting them, so the last-good value stays servable while Next revalidates in the background
+- **WordPress backend on its own host**: the public site (`jazzsequence.com`) is this app; WordPress runs at `app.jazzsequence.com`. WordPress login and admin URLs and RSS feeds redirect to the backend, and uploads, ActivityPub and the fediverse discovery documents are proxied from it so existing URLs keep working (see Configuration below)
 
 ### Implemented Routes
 
@@ -45,6 +46,16 @@ This is a headless Next.js frontend for jazzsequence.com, consuming content from
 | `/series/[slug]` | Series archive pages (Organize Series plugin) |
 | `/search` | Search results page (always fresh; filter tabs: All/Posts/Media) |
 | `/style-guide` | Design system style guide |
+| `/wp-content/uploads/*` | Media uploads, proxied from the WordPress backend |
+| `/.well-known/webfinger`, `/.well-known/nodeinfo` | Fediverse discovery documents, proxied from the backend |
+| `/wp-json/activitypub/*` | ActivityPub inbox, outbox and collections, proxied from the backend (only that namespace; the rest of `/wp-json` is not reachable) |
+| `/@name`, `/?author=N` | A web page for people; the ActivityPub actor document (via `/activitypub/*`) for a fediverse server, chosen by the `Accept` header |
+| `/api/comments`, `/api/contact` | Read and submit comments; contact form submission |
+| `/api/country` | The visitor's country from CDN headers, for the greeting |
+| `/api/oembed` | Article metadata in oEmbed form, for embeds of external articles |
+| `/api/revalidate` | On-demand ISR revalidation webhook (needs `REVALIDATE_SECRET`) |
+| `/api/debug-posts` | What WordPress returns right now, uncached |
+| `/icon`, `/apple-icon`, `/opengraph-image`, `/robots.txt`, `/sitemap.xml` | Site icon (from the WordPress Site Icon), social image, robots and sitemap |
 
 ## Getting Started
 
@@ -77,11 +88,9 @@ npm start
 npm run start:test
 ```
 
-The `start:test` script starts the standalone server on port 3000 and runs E2E tests against it, simulating the Pantheon production environment.
+`start:test` starts the standalone server (the build Pantheon runs) on port 3000, loading `.env.local` if there is one. It does not run any tests; to run the E2E suite against it, start it and then run `npm run test:e2e:standalone` from another terminal.
 
 ### Testing
-
-**Current Status**: ✅ All tests passing
 
 ```bash
 # Unit and integration tests (Vitest), single run
@@ -90,8 +99,11 @@ npm test -- --run
 # Watch mode — bare `npm test` is `vitest` with no `run`, so it watches and never exits
 npm test
 
-# End-to-end tests (Playwright — runs against live Pantheon dev site)
+# End-to-end tests (Playwright). Starts its own dev server on port 3001, or uses BASE_URL if set
 npm run test:e2e
+
+# The small group that needs a deployed Pantheon environment (BASE_URL is required)
+BASE_URL=https://pr-N-jazz-nextjs15.pantheonsite.io npm run test:e2e:pantheon
 ```
 
 **Playwright Reports**: E2E test results are automatically deployed to GitHub Pages at:
@@ -101,7 +113,7 @@ https://jazzsequence.github.io/jazz-nextjs/reports/{run_id}
 
 ### Cache Revalidation
 
-Force ISR cache revalidation on the target environment:
+Force ISR cache revalidation on the target environment (Pantheon Dev unless `BASE_URL` says otherwise):
 
 ```bash
 # Revalidate all common tags (posts, pages, menu, header, media, games)
@@ -128,7 +140,7 @@ npm run lint
 The WordPress API client provides a generic interface for all post types:
 
 ```typescript
-import { fetchPosts, fetchPost, fetchPostsWithPagination, fetchTagBySlug } from '@/lib/wordpress/client'
+import { fetchPosts, fetchPost, fetchPostsWithPagination, fetchGames, fetchTagBySlug } from '@/lib/wordpress/client'
 
 // Fetch posts with pagination
 const result = await fetchPostsWithPagination('posts', { page: 1, perPage: 10, embed: true })
@@ -148,61 +160,48 @@ const tag = await fetchTagBySlug('teh-s3quence')
 - `pages` - WordPress pages
 - `gc_game` - Board games (also has dedicated `fetchGames()` via custom endpoint)
 
+The client also has helpers for menus, categories, series and media types (`fetchMenus`, `fetchCategoryBySlug`, `fetchSeriesBySlug`, `fetchMediaTypes`).
+
 See [API_CLIENT_DESIGN.md](docs/API_CLIENT_DESIGN.md) for complete documentation.
 
 ## Project Structure
 
 ```
 jazz-nextjs/
-├── app/                      # Next.js App Router pages
-│   ├── page.tsx             # Homepage
-│   ├── layout.tsx           # Root layout
-│   ├── [slug]/              # WordPress pages (e.g. /music, /about)
-│   │   ├── page.tsx
-│   │   └── [child]/page.tsx # Child pages (e.g. /music/loafmen)
-│   ├── games/page.tsx       # Board game collection
-│   ├── posts/               # Blog posts
-│   │   ├── page.tsx         # Posts archive
-│   │   ├── [slug]/page.tsx  # Individual post
-│   │   └── page/[page]/     # Paginated posts
-│   ├── tag/[slug]/page.tsx  # Tag archives
-│   ├── category/[slug]/     # Category archives
-│   └── series/[slug]/       # Series archives (Organize Series)
+├── app/                      # Next.js App Router
+│   ├── page.tsx, page/[page]/   # Homepage and its pagination
+│   ├── layout.tsx
+│   ├── [slug]/, [slug]/[child]/ # WordPress pages (e.g. /music, /music/loafmen)
+│   ├── posts/                # Posts archive, single posts, paginated archive
+│   ├── tag/, category/, series/ # Taxonomy archives (series: Organize Series)
+│   ├── games/, media/        # Custom post type listings and detail pages
+│   ├── search/, style-guide/
+│   ├── api/                  # comments, contact, country, debug-posts, oembed, revalidate
+│   ├── .well-known/          # webfinger and nodeinfo (proxied from the backend)
+│   ├── activitypub/, wp-json/activitypub/  # ActivityPub proxy routes
+│   ├── wp-content/uploads/   # Uploads proxy
+│   └── icon.tsx, apple-icon.tsx, opengraph-image.tsx, robots.ts, sitemap.ts
 ├── src/
-│   ├── components/          # React components
-│   │   ├── games/           # GameCard, GameModal, GamesGrid, utils
-│   │   ├── FeaturedImage.tsx    # Post hero image with fallback
-│   │   ├── Footer.tsx
-│   │   ├── GalleryLightbox.tsx  # Gallery grid + lightbox with captions
-│   │   ├── Greeting.tsx         # Personalized greeting (server)
-│   │   ├── GreetingClient.tsx   # Personalized greeting (client)
-│   │   ├── Navigation.tsx
-│   │   ├── OpenSocialFollow.tsx # ActivityPub / Mastodon follow widget
-│   │   ├── Pagination.tsx
-│   │   ├── PostBodyImage.tsx    # Inline post image with broken-URL fallback
-│   │   ├── PostCard.tsx
-│   │   ├── PostContent.tsx
-│   │   ├── PostsList.tsx
-│   │   └── TwitterScriptLoader.tsx  # Lazy-loads Twitter widgets.js
+│   ├── components/          # React components (Footer, Navigation, PostCard, Greeting, ...;
+│   │                        #   games/, embeds/, media/ for the larger ones)
 │   └── lib/
-│       └── wordpress/       # WordPress API integration
-│           ├── client.ts    # API client (retry, rate limiting, ISR, validation)
-│           ├── types.ts     # TypeScript type definitions
-│           ├── schemas.ts   # Zod validation schemas
-│           └── greeting.ts  # Greeting utility
-├── tests/                   # All test files (mirrors src/app structure)
-│   ├── app/                 # Page component tests
-│   ├── components/          # Component unit tests
-│   ├── lib/wordpress/       # API client tests
-│   ├── e2e/                 # Playwright E2E tests
+│       ├── wordpress/       # API client (retry, rate limiting, ISR, validation), Zod schemas,
+│       │                    #   types, config (backend and public site hosts), greeting,
+│       │                    #   and the uploads / ActivityPub proxies
+│       ├── pantheon/        # Pantheon environment detection
+│       ├── utils/           # HTML, media and OG helpers
+│       └── ...              # audience matching, URL transforms, build info
+├── cacheHandler.mjs         # Pantheon cache handler, subclassed to bound its initialise
+├── next.config.ts           # Standalone output, redirects, rewrites, headers, image patterns
+├── tests/                   # All test files
+│   ├── app/, components/, lib/  # Unit tests, mirroring the source
+│   ├── e2e/                 # Playwright tests; e2e/pantheon/ is the deployed-environment group
 │   └── mocks/               # MSW handlers
-├── scripts/
-│   └── slack-notify.js      # Slack deployment notifications
-├── config/
-│   ├── vitest.config.ts
-│   └── playwright.config.ts
+├── scripts/                 # Revalidation, cache warming, Slack notifications, standalone test runner
+├── config/                  # vitest.config.ts, playwright.config.ts
 ├── docs/                    # Project documentation
-├── .claude/                 # Reviewer workflow enforcement hooks
+├── .github/                 # Workflows (test, promote, Slack notify, keep-alive) and Dependabot config
+├── .claude/                 # Reviewer agent definition (the rest of .claude/ is local and git-ignored)
 ├── .githooks/               # Git hook sources: pre-commit, commit-msg (install via .githooks/install.sh)
 └── CLAUDE.md                # Development standards and workflow
 ```
@@ -233,38 +232,41 @@ jazz-nextjs/
 ### AI & Process
 - **[AI_USAGE.md](docs/AI_USAGE.md)** - How AI tools are used in development
 - **[REVIEWER_WORKFLOW.md](docs/REVIEWER_WORKFLOW.md)** - Pre-commit reviewer agent enforcement
+- **[REVIEWER_CHECKLIST.md](docs/REVIEWER_CHECKLIST.md)** - What the reviewer agent checks
 - **[REVIEWER_SETUP.md](docs/REVIEWER_SETUP.md)** - Reviewer workflow setup guide
 - **[CLAUDE.md](CLAUDE.md)** - Development standards and workflow
 - **[AGENTS.md](AGENTS.md)** - Agent workflows and pre-commit review process
 
 ## Technology Stack
 
+Versions are in `package.json` (and `.nvmrc` for Node.js); they are not repeated here.
+
 ### Core
 - **Next.js** - React framework with App Router and Turbopack (not pinned; Dependabot ignores the 16.3.x line, see `docs/configuration/DEPLOYMENT.md`)
-- **React 19.2.8** - UI library
-- **TypeScript 5** - Type safety
-- **Node.js 24.13.0** - Runtime (matches Pantheon, managed via `.nvmrc`)
+- **React** - UI library
+- **TypeScript** - Type safety
+- **Node.js** - Runtime (matches Pantheon, managed via `.nvmrc`)
 
 ### WordPress Integration
 - **Generic API Client** - Ultra-DRY `fetchPosts(postType)` API for all content types
-- **Zod 4** - Runtime schema validation with custom error classes
-- **Retry Logic** - Exponential backoff with jitter (3 retries max, 1s → 2s → 4s)
+- **Zod** - Runtime schema validation with custom error classes
+- **Retry Logic** - Exponential backoff with jitter and a capped delay (`DEFAULT_RETRY_CONFIG` in `client.ts`)
 - **Rate Limiting** - Token bucket algorithm (10 req/sec sustained, 20 burst)
 - **sanitize-html** / **dompurify** - HTML sanitization (server / client respectively)
-- **html-react-parser 6** - Safe HTML parsing
-- **@pantheon-systems/nextjs-cache-handler 0.11.0** - Persistent ISR caching with built-in edge cache clearing; `cacheHandler.mjs` bounds its initialise (not pinned; see DEPLOYMENT.md)
+- **html-react-parser** - Safe HTML parsing
+- **@pantheon-systems/nextjs-cache-handler** - Persistent ISR caching with built-in edge cache clearing; `cacheHandler.mjs` bounds its initialise (not pinned; see DEPLOYMENT.md)
 
 ### Testing
-- **Vitest 4** with happy-dom - Unit and integration testing
-- **Playwright** - End-to-end testing against live Pantheon environments
+- **Vitest** with happy-dom - Unit and integration testing
+- **Playwright** - End-to-end testing (a local dev server for most specs, a deployed Pantheon environment for the Pantheon group)
 - **MSW** - API mocking
 - **Testing Library** - React component testing
 
 ### Build & Dev Tools
-- **Tailwind CSS 4.3** - Styling framework (config via `@theme` in `app/globals.css`)
+- **Tailwind CSS** - Styling framework (config via `@theme` in `app/globals.css`)
 - **framer-motion** - Layout and filter animations (games grid)
 - **Sharp** - Image optimization
-- **ESLint 9** / **eslint-config-next 16** - Code linting with native flat config
+- **ESLint** / **eslint-config-next** - Code linting with native flat config
 
 ## Deployment
 
@@ -321,7 +323,11 @@ See [configuration/DEPLOYMENT.md](docs/configuration/DEPLOYMENT.md) for complete
 
 The `next.config.ts` includes:
 - `output: "standalone"` - Required for Pantheon deployment
-- Image optimization for DigitalOcean CDN (WordPress media storage)
+- Image optimization for the DigitalOcean CDN (WordPress media storage) and for uploads on the backend host (`WORDPRESS_BASE_URL`) and the public site host
+- Redirects (307) of WordPress login and admin URLs and of RSS feeds to the backend, which still generates them
+- Rewrites that send an ActivityPub actor request (`/@name`, `/?author=N`, told apart by its `Accept` header) to the proxy routes
+- Headers that give HTML pages a year-long CDN TTL; on-demand revalidation handles freshness, and the API, search, uploads and ActivityPub URLs are excluded
+- The Pantheon cache handler (`cacheHandler.mjs`), only in a production build on Pantheon
 - React strict mode enabled
 
 ## Environment Variables
@@ -331,7 +337,11 @@ Environment variables should be configured as Pantheon secrets, never committed 
 Variables:
 - `WORDPRESS_BASE_URL` - The WordPress backend, e.g. `app.jazzsequence.com` (https is assumed; give `http://localhost:8080` to override). Defaults to `https://app.jazzsequence.com` (`jazzsequence.com` itself is this app, not the backend). The REST paths are fixed in code, so this is the only variable naming the backend. A malformed value fails the build. The older `WORDPRESS_API_URL` and `GC_API_URL` are no longer read.
 - `REVALIDATE_SECRET` - Secret token for on-demand ISR revalidation
-- `SLACK_WEBHOOK_URL` - Slack webhook for deployment notifications (optional)
+- `WORDPRESS_USERNAME` / `WORDPRESS_APP_PASSWORD` - Optional WordPress application password; when both are set, requests to the WordPress REST API (including the greeting's Accelerate requests) are sent with Basic authentication
+
+Deployment Slack notifications are sent from GitHub Actions, not by the app; see [architecture/SLACK_NOTIFICATIONS.md](docs/architecture/SLACK_NOTIFICATIONS.md).
+
+Pantheon sets `PANTHEON_ENVIRONMENT` and `CACHE_BUCKET` itself. The `CACHE_*` variables that tune the cache handler are optional overrides; see `docs/configuration/DEPLOYMENT.md`.
 
 Create a `.env.local` file for local development (excluded from git). See [configuration/DEPLOYMENT.md](docs/configuration/DEPLOYMENT.md) for full details.
 
