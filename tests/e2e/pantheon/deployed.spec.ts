@@ -42,6 +42,12 @@ test.describe('Pantheon deployment', () => {
     expect(homepage).toMatch(/href="\/posts\/[^"]+"/)
   })
 
+  // A Pantheon build finds no commit of its own, so the footer's commit comes from GitHub's
+  // deployment record for the environment; only a deployed build shows whether that lookup works.
+  test('the footer links to the commit the environment is deployed at', () => {
+    expect(homepage).toMatch(/href="https:\/\/github\.com\/[^"\/]+\/[^"\/]+\/commit\/[0-9a-f]{40}"/)
+  })
+
   // A production build resolves the file-based OG image against metadataBase; the dev server the
   // local group runs against uses its own origin, so only a deployed build shows what crawlers
   // get. The site's address is a constant, so the environment's NEXT_PUBLIC_SITE_URL (set to the

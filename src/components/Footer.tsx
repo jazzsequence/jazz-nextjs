@@ -73,15 +73,21 @@ export default async function Footer() {
           <div className="flex items-center gap-4">
             {buildInfo && (
               <span className="font-mono text-brand-muted text-xs">
-                Last Built: {new Date(buildInfo.buildTime).toLocaleString('en-US', { timeZone: 'America/Denver' })} MT &bull;{' '}
-                <a
-                  href={`https://github.com/jazzsequence/jazz-nextjs/commit/${buildInfo.commitHash}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-brand-cyan transition-colors"
-                >
-                  {buildInfo.commitShort}
-                </a>
+                Last Built: {new Date(buildInfo.buildTime).toLocaleString('en-US', { timeZone: 'America/Denver' })} MT
+                {/* No link at all when the build could not find its commit: a link to a made-up one is worse. */}
+                {buildInfo.commitHash && (
+                  <>
+                    {' '}&bull;{' '}
+                    <a
+                      href={`https://github.com/jazzsequence/jazz-nextjs/commit/${buildInfo.commitHash}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-brand-cyan transition-colors"
+                    >
+                      {buildInfo.commitShort}
+                    </a>
+                  </>
+                )}
               </span>
             )}
             <span className="font-heading text-brand-muted text-sm">
