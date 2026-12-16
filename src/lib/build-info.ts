@@ -28,6 +28,10 @@ const COMMIT_SHA = /^[0-9a-f]{40}$/
 // is shared through the Data Cache for this long, so the footer stays well inside that.
 const LOOKUP_REVALIDATE_SECONDS = 300
 
+// An unbounded call on the render path turns a slow dependency into unavailability (the cache
+// handler outage worked that way). The footer can do without a commit, not without a page.
+const LOOKUP_TIMEOUT_MS = 3000
+
 /**
  * The commit GitHub has recorded as deployed to this Pantheon environment, or null. Every
  * failure is a null: the footer shows no commit, never a placeholder or a guess.
@@ -44,6 +48,7 @@ async function lookupDeployedCommit(environment: string): Promise<string | null>
         'User-Agent': 'jazz-nextjs-footer',
       },
       next: { revalidate: LOOKUP_REVALIDATE_SECONDS },
+      signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
     })
     if (!response.ok) {
       console.error(`GitHub deployments lookup for ${environment} returned ${response.status}`)

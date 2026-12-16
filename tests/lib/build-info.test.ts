@@ -132,6 +132,16 @@ describe('getBuildInfo', () => {
       expect(info?.buildTime).toBe(BUILT_AT)
     })
 
+    it('gives up on a GitHub that does not answer instead of holding the page', async () => {
+      const fetchSpy = respondWith([{ sha: DEPLOYED }])
+      const fresh = await import('../../src/lib/build-info')
+
+      await fresh.getBuildInfo()
+
+      const init = fetchSpy.mock.calls[0][1] as RequestInit
+      expect(init.signal).toBeInstanceOf(AbortSignal)
+    })
+
     it('lets the page cache the answer instead of asking on every request', async () => {
       const fetchSpy = respondWith([{ sha: DEPLOYED }])
       const fresh = await import('../../src/lib/build-info')
