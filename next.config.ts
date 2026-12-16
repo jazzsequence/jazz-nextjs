@@ -4,6 +4,7 @@ import {
   WORDPRESS_ORIGIN as wpOrigin,
   PUBLIC_SITE_HOSTNAME as PUBLIC_SITE_HOST,
 } from "./src/lib/wordpress/config";
+import { resolveBuildIdentity } from "./src/lib/build-identity";
 
 // WordPress uploads, as next/image sees them. The backend host comes from WORDPRESS_BASE_URL so
 // moving the backend needs no code change; the public site host stays because existing post
@@ -46,9 +47,19 @@ const ACTIVITYPUB_ACCEPT: RouteHas = {
 // WordPress login/admin entry points. They live on the backend, never in this app.
 const WP_LOGIN_FILES = ["wp-login.php", "wp-signup.php", "wp-activate.php", "wp-register.php"];
 
+// Which commit this build is, and when it was made, worked out once while the config loads.
+const buildIdentity = resolveBuildIdentity();
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "standalone", // Required for Pantheon deployment
+
+  // Inlined into the bundle at build, so the footer never computes or fetches either on a
+  // request. An empty commit means the build could not find one (no `.git`, no BUILD_COMMIT_SHA).
+  env: {
+    BUILD_COMMIT_SHA: buildIdentity.commit,
+    BUILD_TIMESTAMP: buildIdentity.time,
+  },
 
   // Pantheon persistent cache handler (production only, when on Pantheon)
   ...(process.env.NODE_ENV === "production" && process.env.PANTHEON_ENVIRONMENT && {
