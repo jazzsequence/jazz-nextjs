@@ -44,7 +44,7 @@ test.describe('WordPress Pages', () => {
     const musicLink = page.getByRole('link', { name: /music/i }).first()
     if (await musicLink.count() > 0) {
       await musicLink.click()
-      await page.waitForURL('**/music', { timeout: 5000 })
+      await page.waitForURL('**/music')
 
       // Verify we're on music page
       await expect(page.locator('h1')).toContainText('Music')
