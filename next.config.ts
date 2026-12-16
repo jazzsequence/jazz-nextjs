@@ -54,8 +54,9 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   output: "standalone", // Required for Pantheon deployment
 
-  // Inlined into the bundle at build, so the footer never computes or fetches either on a
-  // request. An empty commit means the build could not find one (no `.git`, no BUILD_COMMIT_SHA).
+  // Inlined into the bundle at build, so the footer never computes either on a request. An
+  // empty commit means the build could not find one (git unavailable or not a checkout, and no
+  // BUILD_COMMIT_SHA); on Pantheon `getBuildInfo()` then asks GitHub (see build-info.ts).
   env: {
     BUILD_COMMIT_SHA: buildIdentity.commit,
     BUILD_TIMESTAMP: buildIdentity.time,

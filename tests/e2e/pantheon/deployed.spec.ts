@@ -42,8 +42,8 @@ test.describe('Pantheon deployment', () => {
     expect(homepage).toMatch(/href="\/posts\/[^"]+"/)
   })
 
-  // A Pantheon build has no .git, so the commit in the footer comes from GitHub's deployment
-  // record for the environment; only a deployed build shows whether that lookup works.
+  // A Pantheon build finds no commit of its own, so the footer's commit comes from GitHub's
+  // deployment record for the environment; only a deployed build shows whether that lookup works.
   test('the footer links to the commit the environment is deployed at', () => {
     expect(homepage).toMatch(/href="https:\/\/github\.com\/[^"\/]+\/[^"\/]+\/commit\/[0-9a-f]{40}"/)
   })

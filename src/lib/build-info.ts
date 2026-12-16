@@ -5,12 +5,13 @@
  * and read here as an inlined constant, so it is the build and not the container's last restart.
  *
  * The commit comes from the same stamp when the build could see one (a local build, with git).
- * A Pantheon build is made from an uploaded source archive with no `.git` and no commit
- * variable, so there the commit is asked of GitHub instead: Pantheon's GitHub integration
- * records a deployment against the repository for every environment, carrying the commit SHA
- * and named after the environment (`dev`, `live`, `pr-N`). That is the commit the environment
- * was deployed at, which is not the same question as "the newest commit on a branch" and is
- * why this does not drift ahead of what is running.
+ * A Pantheon build did not find one: the footer on a Pantheon environment showed no commit when
+ * it relied on the stamp alone (how that happens was not established). So there the commit is
+ * asked of GitHub instead: Pantheon's GitHub integration records a deployment against the
+ * repository for every environment, carrying the commit SHA and named after the environment
+ * (`dev`, `live`, `pr-N`). That is the commit the environment was deployed at, which is not the
+ * same question as "the newest commit on a branch" and is why this does not drift ahead of what
+ * is running.
  */
 
 export interface BuildInfo {
