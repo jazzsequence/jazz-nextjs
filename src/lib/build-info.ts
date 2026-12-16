@@ -1,75 +1,32 @@
 /**
- * Build information - Runtime fetched
- * No physical file generation required
+ * What the footer reports about the running build.
+ *
+ * Both values are stamped in while `next build` loads `next.config.ts` (see
+ * `build-identity.ts`) and read here as inlined constants. Nothing is fetched or computed per
+ * request, so "Last Built" is the build and not the container's last restart, and the commit
+ * is the one this build was made from, not whatever `main` is at now.
  */
 
-interface BuildInfo {
-  commitHash: string;
-  commitShort: string;
-  buildTime: string;
+export interface BuildInfo {
+  /** Full commit hash, or null when the build could not determine one. */
+  commitHash: string | null
+  commitShort: string | null
+  /** ISO timestamp of the build. */
+  buildTime: string
 }
 
-let cachedBuildInfo: BuildInfo | null = null;
+// Async only so the footer and the tests that mock this module keep the shape they had.
+export async function getBuildInfo(): Promise<BuildInfo | null> {
+  // Literal `process.env.X` reads: Next replaces these at build time from `env` in next.config.ts.
+  const buildTime = process.env.BUILD_TIMESTAMP
+  const commit = process.env.BUILD_COMMIT_SHA
 
-/**
- * Fetch commit hash from GitHub API
- */
-async function fetchCommitFromGitHub(): Promise<string | null> {
-  try {
-    // Get repo info from package.json via API route or hardcode
-    const owner = 'jazzsequence';
-    const repo = 'jazz-nextjs';
+  // No stamp means the config did not run (for example, a test): say nothing rather than guess.
+  if (!buildTime) return null
 
-    const url = `https://api.github.com/repos/${owner}/${repo}/commits/main`;
-    const response = await fetch(url, {
-      headers: {
-        'Accept': 'application/vnd.github.v3+json',
-        'User-Agent': 'jazz-nextjs-runtime',
-      },
-      next: { revalidate: 3600 }, // Cache for 1 hour
-    });
-
-    if (!response.ok) {
-      console.error(`GitHub API returned ${response.status}`);
-      return null;
-    }
-
-    const data = await response.json();
-    return data.sha;
-  } catch (error) {
-    console.error('Failed to fetch commit from GitHub API:', error);
-    return null;
+  return {
+    commitHash: commit || null,
+    commitShort: commit ? commit.slice(0, 7) : null,
+    buildTime,
   }
 }
-
-/**
- * Get build information at runtime
- * Fetches commit hash from GitHub API with caching
- */
-export async function getBuildInfo(): Promise<BuildInfo> {
-  // Return cached if available (for same request)
-  if (cachedBuildInfo) {
-    return cachedBuildInfo;
-  }
-
-  const commitHash = await fetchCommitFromGitHub();
-
-  const buildInfo: BuildInfo = {
-    commitHash: commitHash || 'unknown',
-    commitShort: commitHash ? commitHash.substring(0, 7) : 'unknown',
-    buildTime: new Date().toISOString(),
-  };
-
-  cachedBuildInfo = buildInfo;
-  return buildInfo;
-}
-
-/**
- * Static export for compatibility (deprecated)
- * Use getBuildInfo() instead for runtime fetching
- */
-export const BUILD_INFO = {
-  commitHash: 'runtime',
-  commitShort: 'runtime',
-  buildTime: new Date().toISOString(),
-} as const;
