@@ -33,6 +33,17 @@ vi.mock('@/components/Footer', () => ({
   default: () => <footer data-testid="footer" />,
 }))
 
+// The page renders the real GamesGrid. framer-motion's layout animations call
+// happy-dom's Animation.cancel(), which rejects `finished` with an AbortError
+// nobody awaits, and Vitest fails the run on the unhandled rejection. This test
+// asserts page content, not animation, so render the motion elements plain.
+vi.mock('framer-motion', () => ({
+  motion: {
+    div: ({ children, ...props }: React.HTMLAttributes<HTMLDivElement>) => <div {...props}>{children}</div>,
+  },
+  AnimatePresence: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
 vi.mock('next/image', () => ({
   default: ({ src, alt }: { src: string; alt: string }) => (
     // eslint-disable-next-line @next/next/no-img-element
