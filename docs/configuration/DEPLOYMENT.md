@@ -47,10 +47,14 @@ As of February 2026, Pantheon provides `@pantheon-systems/nextjs-cache-handler` 
 in `initialize()` has a timeout. 0.11.0 took the live site down on 2026-09-04; rolling back to
 0.9.0 restored service.
 
-**The live pin is separate and still in force.** Live remains on 0.9.0 until the bounded
-handler has taken several real deploys on Dev and Test with `INIT_BOUND_EXCEEDED` watched —
-see **LIFT WHEN** below. A single-instance PR environment cannot validate multi-instance
-behaviour or a deploy-time CDN purge against a large edge cache.
+**Nothing pins it.** Live has run 0.11.0 since `pantheon_live_23` (2026-09-09). 0.11.0
+first shipped in `pantheon_live_21` and was rolled back to 0.9.0 in `pantheon_live_22`; no
+Live tag since has carried 0.9.0. `package.json` declares a caret range and
+`.github/dependabot.yml` has no ignore for the handler, so Dependabot proposes new releases
+like any other dependency. A single-instance PR environment cannot
+validate multi-instance behaviour or a deploy-time CDN purge against a large edge cache, so
+a release still needs a real deploy with `INIT_BOUND_EXCEEDED` watched — see **Validating a
+release** below.
 
 **Verified by code inspection.** 0.9.0 initialised fire-and-forget
 (`this.initialize().catch(() => {})`). 0.11.0 made it blocking — `setInitPromise()` /
@@ -196,13 +200,13 @@ Three earlier explanations were investigated and are **wrong** — an unreachabl
 0.11.0's new image cache, and a large route-cache sweep. Do not repeat them. A fourth,
 "the health probe killed the process", is also wrong: the probe never failed.
 
-**LIFT WHEN** a release survives a deploy on an environment carrying a cache comparable
-to live's, across both prefixes, since which one matters is unresolved. A green CI run
-does **not** qualify: the handler is inert unless `NODE_ENV=production` and
-`PANTHEON_ENVIRONMENT` are both set (`next.config.ts:9`), so local build and E2E never
+**Validating a release.** Judge a new handler release by whether it survives a deploy on an
+environment carrying a cache comparable to live's, across both prefixes, since which one
+matters is unresolved. A green CI run does **not** show that: the handler is inert unless `NODE_ENV=production`
+and `PANTHEON_ENVIRONMENT` are both set (`next.config.ts:9`), so local build and E2E never
 instantiate it. Nor does a PR environment, which carries roughly a hundred objects.
 
-**Related defect, separate from the pin.** The tag manifest is never pruned of
+**Related defect, separate from the outage.** The tag manifest is never pruned of
 references to evicted entries — `invalidateRouteCache()` deletes route-cache objects but
 never calls `tagsBuffer.deleteKeys()`. Dev references thousands of keys against hundreds of
 real objects, and its manifest is far larger than live's despite holding much less

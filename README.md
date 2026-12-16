@@ -252,7 +252,7 @@ jazz-nextjs/
 - **Rate Limiting** - Token bucket algorithm (10 req/sec sustained, 20 burst)
 - **sanitize-html** / **dompurify** - HTML sanitization (server / client respectively)
 - **html-react-parser 6** - Safe HTML parsing
-- **@pantheon-systems/nextjs-cache-handler 0.11.0** - Persistent ISR caching with built-in edge cache clearing; `cacheHandler.mjs` bounds its initialise (live still pinned to 0.9.0, see DEPLOYMENT.md)
+- **@pantheon-systems/nextjs-cache-handler 0.11.0** - Persistent ISR caching with built-in edge cache clearing; `cacheHandler.mjs` bounds its initialise (not pinned; see DEPLOYMENT.md)
 
 ### Testing
 - **Vitest 4** with happy-dom - Unit and integration testing
